@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Contact us</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 32rem }
+    label   { display:block; margin-top: 1rem }
+    input, textarea { width: 100%; padding: .5rem;box-sizing: border-box }
+    .primary { margin-top: 1.5rem; padding: .6rem 1.2rem; background: #1d4ed8; color: white; border: 0 }
+    .error{ color: #b91c1c }
+  </style>
+</head>
+<body>
+  <h1>Contact us</h1>
+  <form id="contact">
+      <label>Your name <input name="name" required></label>
+    <label>Email <input name="email" type="email" required></label>
+    <label>Message
+      <textarea name="message" rows="6" required></textarea></label>
+    <button id="send" class="primary">Submit</button>
+    <p id="status" class="error" hidden></p>
+  </form>
+  <script>
+    // Submit the form with fetch so the page does not reload.
+    const form = document.getElementById("contact")
+    const status = document.getElementById("status");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+      try {
+        const reply = await fetch("/api/contact", { method: "POST", body });
+        if (!reply.ok) throw new Error(reply.statusText);
+        form.reset();
+        status.hidden = true;
+      } catch (error) {
+        status.textContent = "Submit failed: " + error.message;
+        status.hidden = false;
+      }
+    });
+  </script>
+</body>
+</html>

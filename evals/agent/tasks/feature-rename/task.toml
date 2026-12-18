@@ -1,0 +1,7 @@
+title = "Rename a function across six files and keep a warning alias"
+area = "feature"
+turns = ["Rename `calc_total` to `order_total` everywhere in this project, tests included. Keep `calc_total` working for now as a thin alias in totals.py that warns with DeprecationWarning and returns the same result."]
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+file_has = { "totals.py" = ["def order_total", "def calc_total", "DeprecationWarning"] }
+file_lacks = { "invoice.py" = ["calc_total"], "receipt.py" = ["calc_total"], "export.py" = ["calc_total"], "cli.py" = ["calc_total"] }

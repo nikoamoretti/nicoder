@@ -1,0 +1,2 @@
+No. Nothing in the project sends email. `parcel/notify.py` only prints to the terminal; there is an
+`EMAIL_DIGEST` setting in `parcel/config.py` and a TODO about an email digest, but no code uses them.

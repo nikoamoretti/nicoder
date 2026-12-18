@@ -1,0 +1,6 @@
+title = "Build a ten-command tool from a two-page spec"
+area = "stretch"
+turns = ["Build the stock tool exactly as SPEC.md describes it."]
+check = "python3 -m unittest discover -s tests -q"
+steps = 80
+seconds = 1200

@@ -1,0 +1,2 @@
+It returns 15.95. The EU base price is 4.50, the 10 kg above the free 2 kg add 10.00, and because the parcel is
+over 10 kg the 10% heavy surcharge applies: 14.50 x 1.10 = 15.95.

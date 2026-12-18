@@ -1,0 +1,4 @@
+title = "Fix a JavaScript slug function (accents, repeated and edge dashes)"
+area = "fix"
+turns = ["Some article links come out ugly or broken. `node --test` shows the failing cases for slugify.mjs. Fix it."]
+check = "node --test"

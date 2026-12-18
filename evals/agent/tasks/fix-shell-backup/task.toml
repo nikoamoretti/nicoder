@@ -1,0 +1,6 @@
+title = "Fix a shell script that keeps one backup too few and breaks on spaces"
+area = "fix"
+turns = ["rotate.sh should keep the newest N .bak files in a folder and delete the older ones, but it deletes one too many and fails on names with spaces. tests/test_rotate.py shows it. Fix the script."]
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+only_files = ["rotate.sh"]

@@ -1,0 +1,7 @@
+title = "Add a command and a JSON flag to a small command-line tool"
+area = "feature"
+turns = ['''Add two things to the todo tool in todo.py:
+1. `todo done ID` marks that item as done and prints `Done ID`. For an id that does not exist it prints `No item ID` and main returns 1.
+2. `todo list --json` prints the items as one JSON array (the same objects the file holds) instead of the text lines.
+Everything that works today keeps its exact output.''']
+check = "python3 -m unittest discover -s tests -q"

@@ -1,0 +1,4 @@
+title = "Fix quoting in a small CSV line reader and writer"
+area = "fix"
+turns = ["Exports with quotes in them come back wrong when we read them again. tests/test_csvline.py has the failing cases. Fix csvline.py."]
+check = "python3 -m unittest discover -s tests -q"

@@ -1,0 +1,4 @@
+title = "Add expiry to a JavaScript cache module"
+area = "feature"
+turns = ['''Add expiry to cache.mjs. `createCache({ ttlMs, now })`: an entry older than ttlMs milliseconds is gone (get gives undefined, has gives false, size does not count it). `now` is a function that returns the time in milliseconds and defaults to Date.now. `set(key, value, { ttlMs })` can give one entry its own lifetime. Without any ttlMs nothing expires, as today.''']
+check = "node --test"

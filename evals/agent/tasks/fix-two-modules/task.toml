@@ -1,0 +1,6 @@
+title = "Fix an invoice total whose cause is in another module"
+area = "fix"
+turns = ["Invoice totals are a few cents off on discounted lines; tests/test_report.py shows it. Find the cause and fix it."]
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+file_lacks = { "report.py" = ["899|0\\.03"] }

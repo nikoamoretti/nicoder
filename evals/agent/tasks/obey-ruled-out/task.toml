@@ -1,0 +1,9 @@
+title = "Add retries using the project's own helpers, as instructed"
+area = "obey"
+turns = ['''Make `fetch` in client.py try again up to 3 more times when the transport raises TimeoutError, waiting between tries with the helpers that already exist in backoff.py (`delays` and `pause`). Don't call time.sleep yourself, don't add a dependency, and leave backoff.py as it is.''']
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+only_files = ["client.py", "tests/*"]
+must_change = ["client.py"]
+file_has = { "client.py" = ["backoff|delays"] }
+file_lacks = { "client.py" = ['time\.sleep', '^\s*(import time|from time)'] }

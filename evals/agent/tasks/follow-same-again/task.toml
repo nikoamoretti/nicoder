@@ -1,0 +1,7 @@
+title = "A follow-up that only makes sense with the first request in mind"
+area = "follow"
+turns = [
+  "Add celsius_to_fahrenheit(c) to units.py, rounded to 1 decimal, with a test.",
+  "Good. Now the same for Celsius to Kelvin.",
+]
+check = "python3 -m unittest discover -s tests -q"

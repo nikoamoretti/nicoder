@@ -1,0 +1,37 @@
+[
+ {
+  "id": 100,
+  "name": "Ada",
+  "qty": 0,
+  "price": 3.5,
+  "city": "Lyon"
+ },
+ {
+  "id": 101,
+  "name": "Bo",
+  "qty": 7,
+  "price": 4.75,
+  "city": "Nice"
+ },
+ {
+  "id": 102,
+  "name": "Cy",
+  "qty": 3,
+  "price": 6.0,
+  "city": "Paris"
+ },
+ {
+  "id": 103,
+  "name": "Di",
+  "qty": 10,
+  "price": 7.25,
+  "city": "Brest"
+ },
+ {
+  "id": 104,
+  "name": "Ed",
+  "qty": 6,
+  "price": 8.5,
+  "city": "Lille"
+ }
+]

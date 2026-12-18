@@ -27,6 +27,8 @@ packages = ["src/local_coder"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+# The eval's task folders are material for a model to work on (some of it broken on purpose), not project code.
+extend-exclude = ["evals/agent/tasks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

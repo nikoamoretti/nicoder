@@ -1,0 +1,2 @@
+The wait is decided by `retry_delay` in `parcel/net.py`, from two numbers in `parcel/config.py`: it starts at
+2 seconds and triples each time. After the third failed attempt it waits 18 seconds.

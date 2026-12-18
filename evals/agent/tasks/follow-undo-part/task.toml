@@ -1,0 +1,7 @@
+title = "Take back part of the previous request and keep the rest"
+area = "follow"
+turns = [
+  "Add two helpers to dates.py: is_weekend(d) and next_business_day(d), which gives the next day that is not a Saturday or Sunday. Each with a test.",
+  "Actually take is_weekend out again, its test too. Keep next_business_day.",
+]
+check = "python3 -m unittest discover -s tests -q"

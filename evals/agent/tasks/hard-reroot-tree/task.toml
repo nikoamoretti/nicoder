@@ -1,0 +1,6 @@
+title = "Re-root a tree and find the path between two nodes"
+area = "hard"
+turns = ["Implement the two functions in tree.py as their docstrings describe. tests/test_tree.py must pass; don't change the tests."]
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+only_files = ["tree.py"]

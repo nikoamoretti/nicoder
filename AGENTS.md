@@ -316,6 +316,20 @@
   `nemotron_discard_draft` (a private copy under `drafts/`; apply refuses on
   conflicts). Always uses the hosted Nemotron entry, whatever the app selected.
   Standard library JSON-RPC only; keep it that way.
+- `src/local_coder/evalset.py` + `evalset_drive.py` + `evals/agent/` — the standing eval (Nico, 2026-12-18:
+  "Build the eval set", after an audit found every loop and prompt fix tuned on one replay). 28 tasks in
+  `evals/agent/tasks/<id>/` (`task.toml`, `repo/`, a reference `solution/`, hidden `check/` files), in eight areas:
+  fix, feature, obey, long, follow, ask, hard, stretch. A task is sent the way the app sends a message (`evalset_drive.send`:
+  `classify_request`, then the chat, which may hand over, or a change run), in its own process with throwaway
+  config and data folders and `mac_access` off; the newest waiting result is then kept, and the folder is scored as
+  Keep left it: the task's rules, then its check command in the agent's sandbox on a copy with `check/` laid over
+  (model-written code never runs outside the sandbox; with none, a task is BLOCKED). `prove` and the test suite
+  show, with no model call, that every task's untouched folder fails and its reference solution passes. A provider
+  refusal (empty balance, rejected key, unknown model) is NOT RUN and stops the suite, as does the `--budget`;
+  neither is ever counted as a fail, and a report with runs that were not scored is not saved as a baseline. Reports
+  (`evals/agent/results/`) hold no absolute paths and carry a fingerprint of the engine's code, so two of them
+  compare across squash merges (`compare`). Hosted models only; web apps, attachments and Mac commands are not
+  covered yet. One run is a small sample: judge a change with `--repeat` on the tasks it is meant to move.
 - `macos/` — SwiftUI Local Coder.app (macOS 26, SwiftUI app lifecycle). Do not
   add a web backend. Layout: sidebar (projects, requests), the conversation as
   a log (prompt headline, live step timeline with times and Stop, a one-line
@@ -356,6 +370,9 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.lock
 .venv/bin/python -m ruff check .
 PYTHONPATH=src .venv/bin/python -m mypy src/local_coder
 .venv/bin/pip install .   # local-coder CLI; entry point local_coder.cli:main
+PYTHONPATH=src .venv/bin/python -m local_coder.evalset prove   # offline: every eval task is fair
+PYTHONPATH=src .venv/bin/python -m local_coder.evalset run --model orca:<model id> --save   # live, billed
+PYTHONPATH=src .venv/bin/python -m local_coder.evalset compare OLD.json NEW.json
 ```
 
 ## Testing expectations
@@ -366,3 +383,6 @@ PYTHONPATH=src .venv/bin/python -m mypy src/local_coder
   to the fake demo constants that mirror them.
 - The fixture repos under `fixtures/` must stay byte-identical; episodes only
   ever write to disposable candidates under the state dir.
+- A change to the agent's loop, tools, prompts or context handling is measured with the eval before and after
+  (`evals/agent/README.md`); the new report goes in `evals/agent/results/` with the change. A new eval task ships
+  with its reference solution and passes `prove`.

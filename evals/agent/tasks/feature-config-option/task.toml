@@ -1,0 +1,4 @@
+title = "Add a setting that three modules must agree on"
+area = "feature"
+turns = ['''Add a `max_retries` setting. It is read from settings.toml like the other settings, defaults to 3, and must be a whole number of 0 or more (otherwise `load` raises ValueError). `Client.get` tries again when the transport raises ConnectionError, up to max_retries more times, then lets the error through. `describe` lists it too, as `max_retries = N`.''']
+check = "python3 -m unittest discover -s tests -q"

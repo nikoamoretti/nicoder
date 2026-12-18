@@ -1,0 +1,7 @@
+title = "Write an arithmetic evaluator with precedence, powers and clear errors"
+area = "hard"
+turns = ["Implement `evaluate` in calc.py as its docstring describes. Don't use eval, exec or the ast module. tests/test_calc.py must pass; don't change the tests."]
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+only_files = ["calc.py"]
+file_lacks = { "calc.py" = ['\b(eval|exec|compile)\(', '^\s*(import|from) ast\b'] }

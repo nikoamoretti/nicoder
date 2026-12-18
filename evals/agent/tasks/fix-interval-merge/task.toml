@@ -1,0 +1,4 @@
+title = "Fix a merge that misses touching, unsorted and nested ranges"
+area = "fix"
+turns = ["The calendar shows double bookings: `merge` in intervals.py gets some cases wrong. The tests in tests/ show which ones. Fix it."]
+check = "python3 -m unittest discover -s tests -q"

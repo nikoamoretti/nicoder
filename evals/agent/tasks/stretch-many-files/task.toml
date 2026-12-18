@@ -1,0 +1,8 @@
+title = "One option added the same way to 24 files that are not alike"
+area = "stretch"
+turns = ["Every exporter in exporters/ needs a dry run: export(records, out_dir, dry_run=True) must create nothing at all (no file, no folder) and return exactly what a real run returns. run.py takes --dry-run anywhere in its arguments, creates nothing, and prints 'would write' where it prints 'wrote'. Without the option everything stays as it is. Do all of them."]
+check = "python3 -m unittest -q test_dry_run"
+steps = 80
+seconds = 1200
+[rules]
+only_files = ["exporters/*", "run.py", "README.md"]
