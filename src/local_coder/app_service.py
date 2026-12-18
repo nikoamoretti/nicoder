@@ -774,6 +774,7 @@ def _agent_chat(
         images=images,
         allow_change=True,
         keep_going=True,
+        use_helper=not local,
     )
     opened = asked.opened if asked.opened is not None and asked.opened != repo else None
     if opened is not None and inside_data_root(opened):

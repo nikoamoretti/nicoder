@@ -507,7 +507,8 @@ class AgentSession:
         total = sum(_size(message) for message in self.messages)
         if total <= self.context_chars:
             return
-        target = int(self.context_chars * 0.70)
+        ratio = 0.55 if self.context_chars <= 35_000 else 0.70
+        target = int(self.context_chars * ratio)
         protected = max(1, len(self.messages) - _KEEP_RECENT)
         for message in self.messages[:protected]:
             if message.get("role") == "tool" and message.get("content") != DROPPED:
@@ -515,6 +516,8 @@ class AgentSession:
                 message["content"] = DROPPED
                 if total <= target:
                     return
+        if total <= self.context_chars:
+            return
         for message in self.messages[protected:]:
             content = str(message.get("content") or "")
             if message.get("role") == "tool" and len(content) > _RECENT_TOOL_CHARS:

@@ -186,6 +186,7 @@ def run_ask(
     allow_change: bool = False,
     keep_going: bool = False,
     max_wall_s: int = ASK_MAX_SECONDS,
+    use_helper: bool = True,
 ) -> AskResult:
     """Answer a question with read-only tools across the home folder; `images` are shown with it. With
     `allow_change`, a message that needs work is handed to a change run (`AskResult.handoff`)."""
@@ -211,7 +212,8 @@ def run_ask(
         cancel=cancel,
         on_step=on_step,
     )
-    attach_helper(session, home=home)
+    if use_helper:
+        attach_helper(session, home=home)
     if not keep_going:
         run = session.ask(question, max_steps=max_steps, deadline=time.monotonic() + seconds, hurry_after=0.5,
                           look_first=project is not None, images=images)
@@ -283,6 +285,7 @@ def build_session(
     home: Path | None = None,
     on_step: Callable[[dict[str, Any]], None] | None = None,
     mac_access: bool = False,
+    use_helper: bool = True,
 ) -> AgentSession:
     """A session that may change the request's working copy; with `mac_access`, run commands on the Mac itself
     too."""
@@ -311,7 +314,8 @@ def build_session(
         cancel=cancel,
         on_step=on_step,
     )
-    attach_helper(session, home=home)
+    if use_helper:
+        attach_helper(session, home=home)
     return session
 
 

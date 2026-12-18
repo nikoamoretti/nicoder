@@ -164,7 +164,7 @@ def server_start(cfg: MachineConfig, wait_s: int = 90) -> dict:
         "--sleep-idle-seconds", "600",
     ]
     if cfg.reasoning_switch:
-        argv.extend(["--reasoning", "on", "--reasoning-format", "deepseek", "--reasoning-budget", "1536"])
+        argv.extend(["--reasoning", "on", "--reasoning-format", "deepseek", "--reasoning-budget", "768"])
     else:
         argv.extend(["--reasoning", "off"])
     if "Bonsai-2.5" in cfg.model_alias:
