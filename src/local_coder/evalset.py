@@ -36,6 +36,7 @@ from .agent.sandbox import available as sandbox_available
 from .agent.sandbox import run_command
 
 REPORT_VERSION = 1
+HARNESS_FILES = ("evalset.py", "evalset_drive.py")
 DEFAULT_TASKS = Path(__file__).resolve().parents[2] / "evals" / "agent" / "tasks"
 DEFAULT_RESULTS = DEFAULT_TASKS.parent / "results"
 DEFAULT_RUNS = Path.home() / ".local" / "share" / "local-coder-evals"
@@ -299,7 +300,8 @@ def _engine_identity() -> dict[str, Any]:
         return done.stdout.strip() if done.returncode == 0 else ""
 
     return {"commit": git("rev-parse", "--short", "HEAD") or "unknown",
-            "dirty": bool(git("status", "--porcelain", "--", ".")), "source": engine_source_hash()}
+            "dirty": bool(git("status", "--porcelain", "--", ".")), "source": engine_source_hash(),
+            "harness": harness_hash()}
 
 
 def engine_source_hash() -> str:
@@ -308,8 +310,17 @@ def engine_source_hash() -> str:
     here = Path(__file__).resolve().parent
     digest = hashlib.sha256()
     for path in sorted(here.rglob("*.py")):
-        if path.name not in ("evalset.py", "evalset_drive.py"):
+        if path.name not in HARNESS_FILES:
             digest.update(f"{path.relative_to(here).as_posix()}:".encode() + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:12]
+
+
+def harness_hash() -> str:
+    """A fingerprint of this eval's own two modules: when it differs, the measuring itself changed."""
+    here = Path(__file__).resolve().parent
+    digest = hashlib.sha256()
+    for name in HARNESS_FILES:
+        digest.update(hashlib.sha256((here / name).read_bytes()).digest())
     return digest.hexdigest()[:12]
 
 
@@ -340,12 +351,15 @@ def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str,
     env = {**os.environ, "LOCAL_CODER_CONFIG_DIR": str(cell / "config"), "LOCAL_CODER_DATA_DIR": str(cell / "data"),
            "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
     started = time.monotonic()
-    crashed = ""
+    crashed = not_run = ""
     try:
         done = subprocess.run([sys.executable, "-m", "local_coder.evalset_drive", str(cell / "spec.json")], env=env,
                               capture_output=True, text=True, timeout=len(task.turns) * (task.seconds + 300) + 120)
         (cell / "drive.log").write_text(done.stdout + done.stderr, encoding="utf-8")
-        if done.returncode != 0:
+        # the driver's own refusal (a model this eval cannot drive): the task never started
+        not_run = next((line.removeprefix("NOT RUN: ").strip() for line in done.stderr.splitlines()
+                        if line.startswith("NOT RUN: ")), "")
+        if done.returncode != 0 and not not_run:
             crashed = "the engine process failed"
     except subprocess.TimeoutExpired:
         crashed = "the engine process did not finish in time"
@@ -356,7 +370,7 @@ def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str,
         driven = {"turns": []}
     turns = [row for row in driven.get("turns") or [] if isinstance(row, dict)]
     used = gather(cell / "data")
-    refused = next((str(row["refused"]) for row in turns if row.get("refused")), "")
+    refused = next((str(row["refused"]) for row in turns if row.get("refused")), "") or not_run
     if refused:
         return {"outcome": "not_run", "reasons": [f"NOT RUN: {refused}"], "refused": True, "seconds": seconds,
                 **{key: value for key, value in used.items() if key not in ("commands", "read")}}
@@ -425,7 +439,7 @@ def run_suite(
 
 
 def totals(report: dict[str, Any]) -> dict[str, Any]:
-    """Pass counts and what the runs used, over every run that was scored."""
+    """Pass counts over the runs that were scored; cost, time and tokens over every run that was attempted."""
     runs = [run for task in report["tasks"] for run in task["runs"]]
     scored = [run for run in runs if run["outcome"] in ("pass", "fail")]
     steps = sorted(int(run.get("steps") or 0) for run in scored)
@@ -439,11 +453,11 @@ def totals(report: dict[str, Any]) -> dict[str, Any]:
         "scored": len(scored),
         "not_scored": len(runs) - len(scored),
         "errors": sum(bool(run.get("error")) for run in scored),
-        "cost_usd": round(sum(float(run.get("cost_usd") or 0.0) for run in scored), 4),
-        "seconds": sum(int(run.get("seconds") or 0) for run in scored),
+        "cost_usd": round(sum(float(run.get("cost_usd") or 0.0) for run in runs), 4),
+        "seconds": sum(int(run.get("seconds") or 0) for run in runs),
         "median_steps": steps[len(steps) // 2] if steps else 0,
-        "prompt_tokens": sum(int(run.get("prompt_tokens") or 0) for run in scored),
-        "completion_tokens": sum(int(run.get("completion_tokens") or 0) for run in scored),
+        "prompt_tokens": sum(int(run.get("prompt_tokens") or 0) for run in runs),
+        "completion_tokens": sum(int(run.get("completion_tokens") or 0) for run in runs),
         "by_area": {area: f"{tally[0]}/{tally[1]}" for area, tally in sorted(by_area.items())},
     }
 
@@ -483,7 +497,12 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> str:
     for key in ("model", "reasoning"):
         if old[key] != new[key]:
             lines.append(f"{key} differs: {old[key]} -> {new[key]}")
-    if old["engine"].get("source") == new["engine"].get("source"):
+    def same(key: str) -> bool:
+        return old["engine"].get(key) is not None and old["engine"].get(key) == new["engine"].get(key)
+
+    if not same("harness"):
+        lines.append("the eval's own code differs between the reports: routing, Keep or scoring may have changed")
+    elif same("source"):
         lines.append("same engine code in both reports: any difference is run-to-run noise")
     for task in new["tasks"]:
         prior = before.get(task["id"])

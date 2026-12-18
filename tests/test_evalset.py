@@ -131,7 +131,7 @@ def test_totals_count_only_scored_runs():
     report = _report({"a": ["pass", "fail"], "b": ["pass"], "c": ["not_run"], "d": ["blocked"]})
     sums = report["totals"]
     assert (sums["passed"], sums["scored"], sums["not_scored"]) == (2, 3, 2)
-    assert sums["cost_usd"] == 0.03 and sums["by_area"] == {"fix": "2/3"}
+    assert sums["cost_usd"] == 0.05 and sums["by_area"] == {"fix": "2/3"}  # what a blocked run billed counts too
     assert "2 of 3 passed" in evalset.summary(report) and "NOT RUN or BLOCKED" in evalset.summary(report)
 
 
@@ -142,6 +142,13 @@ def test_compare_names_what_got_better_and_worse():
     assert "worse    a: 1/1 -> 0/1" in text and "better   b: 0/1 -> 1/1" in text
     assert "new      added" in text and "gone     gone" in text and "\nsame" not in text
     assert "passed 3/4 -> 3/4, cost $0.04 -> $0.08" in text
+    assert "the eval's own code differs" in text  # these two reports name no harness
+    old["engine"]["harness"] = new["engine"]["harness"] = "abc"
+    assert "same engine code in both reports" not in compare(old, new)  # a source is still missing
+    old["engine"]["source"] = new["engine"]["source"] = "def"
+    assert "same engine code in both reports" in compare(old, new)
+    new["engine"]["harness"] = "changed"
+    assert "the eval's own code differs" in compare(old, new) and "run-to-run noise" not in compare(old, new)
 
 
 # ---- one task driven offline through the real engine: routing, the change run, Keep, then the score
@@ -230,3 +237,14 @@ def test_the_budget_stops_new_tasks_and_says_so(tmp_path: Path, monkeypatch):
 def test_a_model_without_a_reasoning_switch_is_reported_as_its_default():
     assert evalset.reasoning_label("nemotron35-super", "off") == "off"
     assert evalset.reasoning_label("orca:some/unknown-model", "off") == "model default"
+
+
+def test_a_model_the_eval_cannot_drive_is_not_run_and_stops_the_suite(tmp_path: Path):
+    """The driver's refusal must not be scored as a failed task (a false baseline)."""
+    task = _task(tmp_path, {"a.py": "x = 1\n"}, rules=Rules(must_change=["a.py"]))
+    report = evalset.run_suite([task, task.model_copy(update={"id": "u"})], tmp_path / "runs", model="no-such-model",
+                               reasoning="off", jobs=1, say=lambda line: None)
+    first, second = (entry["runs"][0] for entry in report["tasks"])
+    assert first["outcome"] == "not_run" and first["reasons"][0].startswith("NOT RUN: "), first
+    assert "an earlier task was refused" in second["reasons"][0]
+    assert report["totals"]["scored"] == 0 and report["engine"]["harness"] == evalset.harness_hash()
