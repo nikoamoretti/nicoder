@@ -468,3 +468,32 @@ def test_a_command_on_the_mac_says_so_while_it_runs_and_when_it_ends(home, tmp_p
     start, end = steps
     assert start["running"] and start["mac"] and end["mac"] and end["ok"] and "running" not in end
     assert (work / "made").is_dir()
+
+
+def test_run_ask_keeps_going_while_reading_until_answered(home, tmp_path):
+    from local_coder.agent.runner import run_ask
+
+    project = home / "projects" / "site"
+    (project / "a.txt").write_text("alpha\n", encoding="utf-8")
+    (project / "b.txt").write_text("beta\n", encoding="utf-8")
+    script = Script(
+        _reply(calls=[_call("read", {"path": "a.txt"}, "1")]),
+        _reply(calls=[_call("read", {"path": "b.txt"}, "2")]),
+        _reply("Found alpha and beta."),
+    )
+    steps: list[dict] = []
+    res = run_ask(
+        "read both files",
+        project=project,
+        chat=script,
+        context_chars=20_000,
+        home=home,
+        max_steps=1,
+        seconds=10,
+        max_wall_s=60,
+        on_step=steps.append,
+        keep_going=True,
+    )
+    assert res.status == "answered"
+    assert res.answer == "Found alpha and beta."
+    assert any("keeping going" in str(s.get("detail") or "") for s in steps)

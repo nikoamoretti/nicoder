@@ -737,7 +737,15 @@ def _agent_chat(
     the attached names, without the note the model reads about them). When the message needs work, the model hands
     it on (`start_change` in the result): the app starts a change run with it, which keeps the turns.
     """
-    from local_coder.agent.runner import context_chars_for, hosted_tool_chat, run_ask
+    from local_coder.agent.runner import (
+        ASK_SECONDS,
+        ASK_STEPS,
+        LOCAL_ASK_SECONDS,
+        LOCAL_ASK_STEPS,
+        context_chars_for,
+        hosted_tool_chat,
+        run_ask,
+    )
     from local_coder.agent.tools import inside_data_root
     from local_coder.general.chat_log import append_turn, recent_messages
 
@@ -752,6 +760,7 @@ def _agent_chat(
             step({"detail": f"Starting {cfg.model_alias} on this Mac…"})
         ensure_server(wait_s=300)
 
+    local = not is_hosted(cfg)
     asked = run_ask(
         f"{question}\n\n({extra})" if extra else question,
         project=repo,
@@ -759,9 +768,12 @@ def _agent_chat(
         context_chars=context_chars_for(cfg),
         history=recent_messages(repo, limit=10, max_chars=1500) if repo is not None else history,
         cancel=cancel,
+        max_steps=LOCAL_ASK_STEPS if local else ASK_STEPS,
+        seconds=LOCAL_ASK_SECONDS if local else ASK_SECONDS,
         on_step=step,
         images=images,
         allow_change=True,
+        keep_going=True,
     )
     opened = asked.opened if asked.opened is not None and asked.opened != repo else None
     if opened is not None and inside_data_root(opened):

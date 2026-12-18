@@ -287,6 +287,7 @@ class AgentSession:
         hurry_after: float | None = None,
         look_first: bool = False,
         images: list[str] | None = None,
+        wrap_up_on_limit: bool = True,
     ) -> AgentRun:
         """Send one user message and run tools until the model answers or a limit is hit.
 
@@ -317,9 +318,13 @@ class AgentSession:
             if self._cancelled():
                 return AgentRun("Stopped.", "stopped", steps, calls)
             if steps >= max_steps:
+                if not wrap_up_on_limit:
+                    return AgentRun("", "step_limit", steps, calls)
                 return self._wrap_up("step_limit", steps, calls)
             now = time.monotonic()
             if now >= limit:
+                if not wrap_up_on_limit:
+                    return AgentRun("", "time_limit", steps, calls)
                 return self._wrap_up("time_limit", steps, calls)
             if hurry_after is not None and not hurried and (
                 steps >= max_steps * hurry_after or now - started >= (limit - started) * hurry_after
@@ -494,16 +499,21 @@ class AgentSession:
         return AgentRun(plain_answer(content) or _LIMIT_TEXT[status], status, steps + 1, calls)
 
     def _compact(self) -> None:
-        """Drop the oldest tool output, then clip recent output, until the conversation fits."""
+        """Drop the oldest tool output, then clip recent output, until the conversation fits.
+
+        Compacts down to 70% of the budget in one batch so the next several turns keep a stable
+        prompt prefix and reuse the KV cache instead of busting it on every turn.
+        """
         total = sum(_size(message) for message in self.messages)
         if total <= self.context_chars:
             return
+        target = int(self.context_chars * 0.70)
         protected = max(1, len(self.messages) - _KEEP_RECENT)
         for message in self.messages[:protected]:
             if message.get("role") == "tool" and message.get("content") != DROPPED:
                 total -= len(str(message.get("content") or "")) - len(DROPPED)
                 message["content"] = DROPPED
-                if total <= self.context_chars:
+                if total <= target:
                     return
         for message in self.messages[protected:]:
             content = str(message.get("content") or "")

@@ -26,6 +26,14 @@ from .tools import ToolBox, ToolResult
 
 ASK_STEPS = 40
 ASK_SECONDS = 480
+LOCAL_ASK_STEPS = 60
+LOCAL_ASK_SECONDS = 1800
+ASK_MAX_SECONDS = 7200
+ASK_KEEP_GOING_MAX_USD = 3.0
+_ASK_KEEP_GOING = (
+    "Keep going from where you are (don't start over) until you have finished checking everything needed "
+    "to answer completely. Do not ask whether to continue — keep using your tools until you have the full answer."
+)
 # Questions keep a smaller working context: NVIDIA answers ~80K-token prompts slowly and fails them more often.
 ASK_CONTEXT_CHARS = 100_000
 # A helper answers one side question: fewer steps and less time than a question of the user's own.
@@ -83,8 +91,9 @@ def context_chars_for(cfg: MachineConfig) -> int:
     output = min(_OUTPUT_TOKENS, int(cfg.max_tokens or _OUTPUT_TOKENS))
     if not is_hosted(cfg):
         # Local llama-server has a fixed n_ctx; reserve room for tool schemas (~1.5K tok) and output.
+        # Real code/English averages ~3.3 chars/token; 3 keeps prompt under n_ctx without premature KV busts.
         reserve = min(output, max(1024, int(cfg.n_ctx) // 3)) + 1536
-        return max(8_000, (int(cfg.n_ctx) - reserve) * _BYTES_PER_TOKEN)
+        return max(8_000, (int(cfg.n_ctx) - reserve) * 3)
     return max(40_000, (int(cfg.n_ctx) - output - 1024) * _BYTES_PER_TOKEN)
 
 
@@ -175,6 +184,8 @@ def run_ask(
     on_step: Callable[[dict[str, Any]], None] | None = None,
     images: list[str] | None = None,
     allow_change: bool = False,
+    keep_going: bool = False,
+    max_wall_s: int = ASK_MAX_SECONDS,
 ) -> AskResult:
     """Answer a question with read-only tools across the home folder; `images` are shown with it. With
     `allow_change`, a message that needs work is handed to a change run (`AskResult.handoff`)."""
@@ -201,8 +212,46 @@ def run_ask(
         on_step=on_step,
     )
     attach_helper(session, home=home)
-    run = session.ask(question, max_steps=max_steps, deadline=time.monotonic() + seconds, hurry_after=0.5,
-                      look_first=project is not None, images=images)
+    if not keep_going:
+        run = session.ask(question, max_steps=max_steps, deadline=time.monotonic() + seconds, hurry_after=0.5,
+                          look_first=project is not None, images=images)
+    else:
+        hard_deadline = time.monotonic() + max(seconds, max_wall_s)
+        total_steps = total_calls = 0
+        prompt = question
+        first = True
+        while True:
+            prev_reads = len(toolbox.read_paths)
+            now = time.monotonic()
+            stretch_deadline = min(now + seconds, hard_deadline)
+            final_stretch = (
+                stretch_deadline >= hard_deadline
+                or (session.cost_usd is not None and session.cost_usd >= ASK_KEEP_GOING_MAX_USD)
+            )
+            run = session.ask(
+                prompt,
+                max_steps=max_steps,
+                deadline=stretch_deadline,
+                hurry_after=0.85 if final_stretch else None,
+                look_first=first and project is not None,
+                images=images if first else None,
+                wrap_up_on_limit=final_stretch,
+            )
+            total_steps += run.steps
+            total_calls += run.tool_calls
+            first = False
+            if run.status not in {"time_limit", "step_limit"} or final_stretch:
+                run = AgentRun(run.answer, run.status, total_steps, total_calls, run.error)
+                break
+            made_progress = run.tool_calls > 0 or len(toolbox.read_paths) > prev_reads
+            over_budget = session.cost_usd is not None and session.cost_usd >= ASK_KEEP_GOING_MAX_USD
+            if not made_progress or over_budget or time.monotonic() >= hard_deadline:
+                wrapped = session._wrap_up(run.status, total_steps, total_calls)
+                run = AgentRun(wrapped.answer, wrapped.status, wrapped.steps, total_calls, wrapped.error)
+                break
+            if on_step is not None:
+                on_step({"detail": "Still working through the codebase — keeping going…", "tool": "note"})
+            prompt = _ASK_KEEP_GOING
     opened = toolbox.opened  # only an explicit open_project: reading a repo to answer never switches to it
     transcript = session.save(
         run_root / "transcript.json", mode="ask", status=run.status, steps=run.steps,
