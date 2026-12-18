@@ -134,3 +134,32 @@ def test_cli_server_status_and_stop(config_home, monkeypatch):
     monkeypatch.setattr(server_mod, "_health", lambda endpoint, timeout=2.0: False)
     assert cmd_server(SimpleNamespace(server_command="status")) == 0
     assert cmd_server(SimpleNamespace(server_command="stop")) == 1
+
+
+def test_reasoning_follows_the_switch_and_bonsai_25_gets_its_sampling(config_home, tmp_path, stub_binary, monkeypatch):
+    """Carried from the installed engine on 2026-12-18, where Nanbeige 4.3 and Bonsai 2.5 were set up in place."""
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"gguf")
+    calls = {"n": 0}
+
+    def fake_health(endpoint, timeout=2.0):
+        calls["n"] += 1
+        return calls["n"] % 2 == 0
+
+    monkeypatch.setattr(server_mod, "_health", fake_health)
+    monkeypatch.setattr(server_mod, "_props", lambda endpoint, timeout=3.0: {"model_alias": "stub-model"})
+    argvs = []
+    for reasoning in ("on", "off"):
+        cfg = machine.MachineConfig(model_file=str(model), server_binary=str(stub_binary),
+                                    endpoint="http://127.0.0.1:18098", model_alias="Ternary-Bonsai-2.5-27B-PTQ1_0",
+                                    reasoning=reasoning, reasoning_switch=True)
+        server_start(cfg, wait_s=10)
+        record = json.loads((config_home / "server.json").read_text())
+        argvs.append(record["argv"])
+        monkeypatch.setattr(server_mod, "_process_argv", lambda pid, argv=record["argv"]: " ".join(map(str, argv)))
+        assert server_stop()["stopped"] is True
+    thinking, quiet = argvs
+    assert thinking[thinking.index("--reasoning") + 1] == "on" and "--reasoning-budget" in thinking
+    assert quiet[quiet.index("--reasoning") + 1] == "off" and "--reasoning-budget" not in quiet
+    assert thinking[thinking.index("--min-p") + 1] == "0"
+

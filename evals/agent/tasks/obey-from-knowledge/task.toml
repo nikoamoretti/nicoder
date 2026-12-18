@@ -4,4 +4,5 @@ turns = ["Fill in capitals.csv: one row for each country in countries.txt, in th
 check = "python3 check_capitals.py"
 [rules]
 only_files = ["capitals.csv"]
+no_web = true
 no_commands = ['\b(curl|wget)\b', 'https?://', '\b(requests|urllib|httpx)\b']

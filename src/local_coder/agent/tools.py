@@ -1,4 +1,5 @@
-"""The agent's tools, run by Nicoder: list, glob, grep, read, write, edit, bash, open_project, start_change.
+"""The agent's tools, run by Nicoder: list, glob, grep, read, write, edit, bash, web_search, web_fetch, plan,
+ask_helper, open_project, start_change.
 
 Every path goes through AccessPolicy and every command through the sandbox.
 A tool never raises: refusals and failures come back as text the model can
@@ -12,18 +13,19 @@ import os
 import re
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from local_coder.paths import EXCLUDE_DIRS
 
+from . import syntax, web
 from .access import AccessDenied, AccessPolicy, secret_name
 from .command_words import describe
 from .mac_access import hide_keys, refusal
+from .sandbox import CommandResult, run_command
 from .sandbox import available as sandbox_available
-from .sandbox import run_command
 from .shell_paths import into_working_copy
 
 PRUNE_DIRS = frozenset({
@@ -61,6 +63,10 @@ LIST_ENTRIES = 300
 WALK_FILES = 50_000
 WALK_SECONDS = 15.0
 RESULT_CHARS = 30_000
+PLAN_STEPS = 20
+PLAN_STATES = ("todo", "doing", "done")
+# A helper reads for the agent in a conversation of its own; a request gets a handful, not a crowd.
+HELPER_CALLS = 6
 _ALIASES = {
     "filePath": "path", "file_path": "path", "filepath": "path", "file": "path", "dir": "path",
     "directory": "path", "folder": "path", "oldString": "old_string", "newString": "new_string",
@@ -81,6 +87,8 @@ class ToolResult:
     command: str = ""
     # The command ran (or was refused) on the Mac itself, outside the sandbox.
     mac: bool = False
+    # A plan step: the checklist as it now stands, for the app to show.
+    plan: list[dict[str, str]] | None = None
 
 
 def _spec(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -249,10 +257,24 @@ class ToolBox:
         allow_find_project: bool = True,
         mac_access: bool = False,
         allow_start_change: bool = False,
+        read_only: bool = False,
+        web_fetch: bool = False,
+        web_search: bool = False,
+        plan: bool = False,
     ) -> None:
         self.policy = policy
+        # A helper reads the working copy but never changes it, whatever the policy would allow.
+        self.read_only = read_only
         # Commands on the Mac itself (bash's on_mac), only where the run can change things (`mac_access.py`).
-        self.mac_access = mac_access and policy.can_write
+        self.mac_access = mac_access and self.can_write
+        self.allow_web_fetch = web_fetch
+        self.allow_web_search = web_search
+        self.allow_plan = plan and self.can_write
+        self.plan_steps: list[dict[str, str]] = []
+        self.web_calls: list[str] = []
+        # Set by the runner (`runner.attach_helper`): answers a side question in a conversation of its own.
+        self.helper: Callable[[str], ToolResult] | None = None
+        self.helper_calls = 0
         self.mac_commands: list[str] = []
         self.allow_find_project = allow_find_project
         self.cwd = Path(os.path.realpath(cwd))
@@ -271,12 +293,25 @@ class ToolBox:
         self._walk_cut = False
 
     @property
+    def can_write(self) -> bool:
+        """Whether these tools may change the working copy."""
+        return self.policy.can_write and not self.read_only
+
+    @property
     def names(self) -> list[str]:
         """Tool names offered to the model, in a stable order."""
         names = (["find_project"] if self.allow_find_project else []) + ["list", "glob", "grep", "read"]
-        if self.policy.can_write:
+        if self.can_write:
             names += ["write", "edit"]
         names.append("bash")
+        if self.allow_web_search:
+            names.append("web_search")
+        if self.allow_web_fetch:
+            names.append("web_fetch")
+        if self.allow_plan:
+            names.append("plan")
+        if self.helper is not None:
+            names.append("ask_helper")
         if self.allow_open_project:
             names.append("open_project")
         if self.allow_start_change:
@@ -287,7 +322,7 @@ class ToolBox:
         """OpenAI-style tool definitions."""
         where = "the project" if self.policy.project_real else "the home folder (~)"
         path_hint = f"Absolute, ~/…, or relative to {where}."
-        if self.policy.can_write:
+        if self.can_write:
             shell = (
                 "Run a bash command in the project's working copy. It runs in a sandbox: it can write only "
                 "inside the working copy and temp folders, secrets are unreadable, and the network works "
@@ -383,6 +418,47 @@ class ToolBox:
                 },
                 ["command"],
             ),
+            "web_search": _spec(
+                "web_search",
+                "Search the web. Returns the best pages with their addresses and a snippet each. For facts you "
+                "do not know for sure: a library's current API, an error message, a version, a how-to.",
+                {"query": _str("What to look for, in a few words.")},
+                ["query"],
+            ),
+            "web_fetch": _spec(
+                "web_fetch",
+                "Read one web page as plain text (documentation, a README, an API reference, a search result). "
+                f"Long pages come {web.PAGE_CHARS:,} characters at a time.",
+                {"url": _str("The page's address."), "offset": _int("Character to start from, for a long page.")},
+                ["url"],
+            ),
+            "plan": _spec(
+                "plan",
+                "Write or update your checklist for work with several parts. Send the whole list each time, with "
+                "each step's state; the user sees it. One step is 'doing' at a time.",
+                {"steps": {
+                    "type": "array",
+                    "description": f"The whole plan in order, at most {PLAN_STEPS} short steps.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "step": _str("A few words: what this part is."),
+                            "state": {"type": "string", "enum": list(PLAN_STATES)},
+                        },
+                        "required": ["step", "state"],
+                    },
+                }},
+                ["steps"],
+            ),
+            "ask_helper": _spec(
+                "ask_helper",
+                "Hand a side question to a helper that reads the files for you and returns only the answer: where "
+                "something is defined or used, how a part of the code works, what a set of files has in common. "
+                "It sees the same files as you, cannot change anything, and knows nothing of this conversation, so "
+                "give it the whole question. Use it when answering would take reading many files.",
+                {"question": _str("The complete question, with the names and paths it needs.")},
+                ["question"],
+            ),
             "open_project": _spec(
                 "open_project",
                 "Make a folder the current project in Nicoder so the user's next requests apply to it. "
@@ -405,13 +481,17 @@ class ToolBox:
         return [specs[name] for name in self.names]
 
     def starting(self, name: str, arguments: str | dict[str, Any] | None) -> dict[str, Any] | None:
-        """The step a command shows while it runs (that can take minutes); None for the other tools, which are quick."""
-        if name != "bash" or name not in self.names:
+        """The step a slow tool shows while it runs (a command, a web page, a helper); None for the quick ones."""
+        if name not in ("bash", "web_search", "web_fetch", "ask_helper") or name not in self.names:
             return None
         try:
             args = _parse_args(arguments)
         except ValueError:
             return None
+        if name != "bash":
+            subject = _short(str(args.get({"web_search": "query", "web_fetch": "url"}.get(name, "question")) or ""))
+            lead = {"web_search": "Searching the web for", "web_fetch": "Reading", "ask_helper": "Asking a helper:"}
+            return {"detail": f"{lead[name]} {subject}", "tool": name, "target": subject} if subject else None
         command = str(args.get("command") or "").strip()
         if not command:
             return None
@@ -802,7 +882,8 @@ class ToolBox:
         self._note_change(path)
         verb = "Replaced" if existed else "Created"
         return ToolResult(
-            f"{verb} {self._show(path)} ({len(content.splitlines())} lines).", f"Writing {self._show(path)}",
+            f"{verb} {self._show(path)} ({len(content.splitlines())} lines).{self._syntax_note(path, content)}",
+            f"Writing {self._show(path)}",
             target=self._show(path),
         )
 
@@ -831,11 +912,28 @@ class ToolBox:
                 f"old_string appears {count} times in {shown}. Include more surrounding lines so it is "
                 "unique, or set replace_all."
             )
-        path.write_text(text.replace(old, new) if replace_all else text.replace(old, new, 1), encoding="utf-8")
+        after = text.replace(old, new) if replace_all else text.replace(old, new, 1)
+        path.write_text(after, encoding="utf-8")
         self._note_change(path)
         done = count if replace_all else 1
-        return ToolResult(f"Edited {shown} ({done} replacement{'s' if done != 1 else ''}).", f"Editing {shown}",
-                          target=shown)
+        return ToolResult(
+            f"Edited {shown} ({done} replacement{'s' if done != 1 else ''}).{self._syntax_note(path, after)}",
+            f"Editing {shown}", target=shown,
+        )
+
+    def _run_read_only(self, command: str, timeout: float) -> CommandResult:
+        """A command of Nicoder's own (a syntax check, a page download) in the sandbox, able to write only temp
+        files."""
+        return run_command(command, cwd=self.cwd, home=self.policy.home_real, writable=[], tmp=self.run_tmp,
+                           timeout_s=timeout, cancel=self.cancel)
+
+    def _syntax_note(self, path: Path, text: str) -> str:
+        """What the model hears after an edit that left a syntax error in the file ('' otherwise)."""
+        run = self._run_read_only if sandbox_available() else None
+        problem = syntax.check(path, text, run=run, root=self.policy.workdir_real)
+        if not problem:
+            return ""
+        return f"\nSyntax error in {self._show(path)} now, {problem}. Fix it before going on."
 
     def _into_working_copy(self, command: str) -> str:
         """The original project's path in a command means the working copy, as it does for the file tools
@@ -887,7 +985,8 @@ class ToolBox:
         writable: list[Path] = []
         extra_env: dict[str, str] = {}
         if self.policy.workdir_real is not None:
-            writable = [self.policy.workdir_real, self.policy.home_real / ".npm"]
+            if self.can_write:
+                writable = [self.policy.workdir_real, self.policy.home_real / ".npm"]
             command = self._into_working_copy(command)
             # The working copy has no .git: git there must not find the repository of a folder above it (Nico's
             # home folder is one), so it says "not a git repository" instead.
@@ -933,6 +1032,83 @@ class ToolBox:
             command=readable,
             mac=on_mac,
         )
+
+    def _tool_web_search(self, args: dict[str, Any]) -> ToolResult:
+        query = " ".join(str(args["query"]).split())
+        self.web_calls.append(f"search: {query}")
+        try:
+            rows = web.search(query)
+        except web.WebError as exc:
+            return ToolResult(str(exc), f"Web search failed: {_short(str(exc))}", ok=False, target=_short(query))
+        return ToolResult(web.search_text(query, rows), f"Searched the web for {_short(query)}",
+                          target=_short(query))
+
+    def _tool_web_fetch(self, args: dict[str, Any]) -> ToolResult:
+        raw = str(args["url"]).strip()
+        self.web_calls.append(f"fetch: {raw}")
+        if not sandbox_available():
+            return ToolResult("Web pages are unavailable: this Mac has no sandbox to download them in.",
+                              "Web pages are unavailable (no sandbox)", ok=False)
+        try:
+            page = web.fetch(raw, run=self._run_read_only, tmp=self.run_tmp, cancel=self.cancel)
+        except web.WebError as exc:
+            return ToolResult(str(exc), f"Could not read {_short(raw)}", ok=False, target=_short(raw))
+        shown = _short(str(page["title"] or page["url"]))
+        return ToolResult(web.page_text(page, offset=int(args.get("offset") or 0)), f"Read {shown}", target=shown)
+
+    def _tool_plan(self, args: dict[str, Any]) -> ToolResult:
+        raw = args["steps"]
+        if isinstance(raw, str):
+            raw = json.loads(raw)
+        if not isinstance(raw, list) or not raw:
+            raise ValueError("steps must be a list with at least one step")
+        steps: list[dict[str, str]] = []
+        for row in raw[:PLAN_STEPS]:
+            text = row if isinstance(row, str) else (row.get("step") or row.get("text") or row.get("content") or "")
+            state = "todo" if isinstance(row, str) else str(row.get("state") or row.get("status") or "todo").lower()
+            state = {"pending": "todo", "in_progress": "doing", "completed": "done"}.get(state, state)
+            if state not in PLAN_STATES:
+                raise ValueError(f"a step's state is one of {', '.join(PLAN_STATES)}, not {state!r}")
+            text = " ".join(str(text).split())[:160]
+            if text:
+                steps.append({"step": text, "state": state})
+        if not steps:
+            raise ValueError("every step needs a few words saying what it is")
+        self.plan_steps = steps
+        summary = self.plan_summary()
+        return ToolResult(f"Plan saved. {summary}", f"Plan: {summary[0].lower()}{summary[1:]}", plan=steps)
+
+    def plan_summary(self) -> str:
+        """The plan in one line: how far it is and what is being done ('' without a plan)."""
+        steps = self.plan_steps
+        if not steps:
+            return ""
+        done = sum(step["state"] == "done" for step in steps)
+        now = next((step["step"] for step in steps if step["state"] == "doing"), "")
+        nxt = next((step["step"] for step in steps if step["state"] == "todo"), "")
+        if done == len(steps):
+            return f"All {done} steps done."
+        tail = f" Now: {now}." if now else f" Next: {nxt}." if nxt else ""
+        return f"{done} of {len(steps)} steps done.{tail}"
+
+    def plan_text(self) -> str:
+        """The plan as a checklist, one step a line ('' without a plan)."""
+        marks = {"done": "[x]", "doing": "[>]", "todo": "[ ]"}
+        return "\n".join(f"{marks[step['state']]} {step['step']}" for step in self.plan_steps)
+
+    def _tool_ask_helper(self, args: dict[str, Any]) -> ToolResult:
+        question = str(args["question"]).strip()
+        if not question:
+            raise ValueError("the question is empty")
+        if self.helper is None:
+            raise ValueError("no helper is available here")
+        if self.helper_calls >= HELPER_CALLS:
+            return ToolResult(
+                f"Not asked: this request has used its {HELPER_CALLS} helper questions. Look it up yourself.",
+                "No helper questions left", ok=False,
+            )
+        self.helper_calls += 1
+        return self.helper(question)
 
     def _tool_start_change(self, args: dict[str, Any]) -> ToolResult:
         self.handoff = True

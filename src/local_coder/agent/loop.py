@@ -29,6 +29,7 @@ _WRAP_UP = (
     "Stop using tools now. Reply to the user with what you found or changed so far, and what is still left, "
     "in a few plain sentences."
 )
+_WRAP_UP_PLAN = " Your plan stood at:\n{plan}"
 _NUDGE = "Please answer the user now, in plain words."
 # An answer with no tool used at all, when the answer depends on the files: "Let me check what's on disk" or "nothing
 # is there yet" with nothing read (Nico's France chat, 2026-10-26). Sent once; a second plain answer stands.
@@ -82,6 +83,8 @@ _DELIVER_AGAIN = (
     "Commands work again once something is written."
 )
 _PAUSED = "Not run: commands are paused until you write the result with write or edit."
+# Looking things up is paused with them: the web and a helper are two more ways to keep researching.
+_PAUSABLE = frozenset({"bash", "web_search", "web_fetch", "ask_helper"})
 # Replayed again with both notes: the model wrote a script at the first note and had a country for every name by step
 # 21, then spent the rest refining its rule and never put them in the file. A run that has changed something hears the
 # request again once, at the second note's step.
@@ -257,6 +260,8 @@ class AgentSession:
         self.messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
         self.calls_log: list[dict[str, Any]] = []
         self.cost_usd: float | None = None
+        # Side conversations a helper had for this one (`absorb`): kept with the transcript as evidence.
+        self.helpers: list[dict[str, Any]] = []
         for row in history or []:
             role = str(row.get("role") or "")
             content = str(row.get("content") or "").strip()
@@ -305,7 +310,7 @@ class AgentSession:
         first_answer = ""
         # Progress in a change run: the step of the last change to the working copy (write, edit, or a command that
         # changed a file), the copy's state then, and whether anything changed yet.
-        watch = self.toolbox.policy.can_write
+        watch = self.toolbox.can_write
         state = self.toolbox.working_copy_state() if watch else None
         edits, changed_at, changed = self.toolbox.edits, 0, False
         while True:
@@ -406,7 +411,7 @@ class AgentSession:
                     result_text = "Stopped by the user before this tool ran."
                 elif cut_off and not _readable(call["function"]["arguments"]):
                     result_text = _CUT_OFF
-                elif paused and not changed and self.toolbox.edits == edits and name == "bash":
+                elif paused and not changed and self.toolbox.edits == edits and name in _PAUSABLE:
                     result_text = _PAUSED
                 else:
                     # A command shows while it runs, and its end takes that step's place (`call` ties the two).
@@ -421,6 +426,8 @@ class AgentSession:
                         step["command"] = outcome.command
                     if outcome.mac:
                         step["mac"] = True
+                    if outcome.plan is not None:
+                        step["plan"] = outcome.plan
                     self._activity(outcome.activity, step)
                     result_text = outcome.text
                 self.messages.append(
@@ -454,9 +461,26 @@ class AgentSession:
             row["error"] = error[:300]
         self.calls_log.append(row)
 
+    def absorb(self, helper: AgentSession, *, question: str, run: AgentRun) -> None:
+        """Take a finished helper conversation into this one's record: its model calls and cost count here, and
+        what it read and ran is listed with this request's own."""
+        self.calls_log += [{**row, "helper": True} for row in helper.calls_log]
+        if helper.cost_usd is not None:
+            self.cost_usd = round((self.cost_usd or 0.0) + helper.cost_usd, 6)
+        box, mine = helper.toolbox, self.toolbox
+        fresh = [path for path in box.read_paths if path not in mine.read_paths]
+        mine.read_paths += fresh[: max(0, 500 - len(mine.read_paths))]
+        mine.commands += box.commands
+        mine.web_calls += box.web_calls
+        self.helpers.append({
+            "question": question, "answer": run.answer, "status": run.status, "steps": run.steps,
+            "messages": [_without_images(message) for message in helper.messages[1:]],
+        })
+
     def _wrap_up(self, status: str, steps: int, calls: int) -> AgentRun:
         """One last call asking for a summary; any tool calls in it are not run."""
-        self.messages.append({"role": "user", "content": _WRAP_UP})
+        plan = self.toolbox.plan_text()
+        self.messages.append({"role": "user", "content": _WRAP_UP + (_WRAP_UP_PLAN.format(plan=plan) if plan else "")})
         self._compact()
         content = ""
         started = time.monotonic()
@@ -494,6 +518,9 @@ class AgentSession:
             "read": self.toolbox.read_paths,
             "changed": self.toolbox.changed_paths,
             "commands": self.toolbox.commands,
+            "web": self.toolbox.web_calls,
+            "plan": self.toolbox.plan_steps,
+            "helpers": self.helpers,
             "calls": self.calls_log,
             "messages": [_without_images(message) for message in self.messages],
         }

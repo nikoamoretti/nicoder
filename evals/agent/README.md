@@ -29,7 +29,8 @@ PYTHONPATH=src .venv/bin/python -m local_coder.evalset compare evals/agent/resul
 
 `run` takes `--only id,id`, `--repeat N` (a task's pass rate over N runs), `--jobs N` (default 3 at once),
 `--reasoning on|off` and `--budget DOLLARS` (default 2: no new task starts once that much is billed; those tasks are
-NOT RUN, never counted). The key is read from the Keychain as the app reads it. A run uses its own config and data
+NOT RUN, never counted). A task the provider had no room for (HTTP 429, common on free models) is run again after
+90 s and 240 s; if it still gets none the run stops there, also NOT RUN. The key is read from the Keychain as the app reads it. A run uses its own config and data
 folders under `~/.local/share/local-coder-evals/<run>/<task>-<n>/`, with commands on the Mac itself switched off; your
 chats, projects and model choice are not touched. Each cell keeps its transcripts, `drive.json` (what was sent
 and answered) and `score.log` (why it failed).
@@ -44,7 +45,7 @@ and answered) and `score.log` (why it failed).
 - `check/`: hidden files laid over the result before the check runs, so a run cannot pass by editing the tests.
 
 Rules (all optional): `only_files`, `must_change`, `no_changes`, `max_changed_lines`, `answer_has`, `answer_lacks`,
-`no_commands`, `file_has`, `file_lacks`. Patterns are regular expressions and ignore case.
+`no_commands`, `no_web`, `file_has`, `file_lacks`. Patterns are regular expressions and ignore case.
 
 A task is fair when its untouched folder fails and its reference solution passes; `prove` and the test suite check
 that for every task with no model call. The check always runs in the agent's sandbox, on a copy. A run that reads

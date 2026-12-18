@@ -37,6 +37,7 @@ from .agent.sandbox import run_command
 
 REPORT_VERSION = 1
 HARNESS_FILES = ("evalset.py", "evalset_drive.py")
+OVER_CAPACITY_WAITS = (90, 240)  # seconds before a task the provider had no room for is run again
 DEFAULT_TASKS = Path(__file__).resolve().parents[2] / "evals" / "agent" / "tasks"
 DEFAULT_RESULTS = DEFAULT_TASKS.parent / "results"
 DEFAULT_RUNS = Path.home() / ".local" / "share" / "local-coder-evals"
@@ -61,6 +62,7 @@ class Rules(BaseModel):
     answer_has: list[str] = Field(default_factory=list)
     answer_lacks: list[str] = Field(default_factory=list)
     no_commands: list[str] = Field(default_factory=list)
+    no_web: bool = False  # neither a web search nor a page read
     file_has: dict[str, list[str]] = Field(default_factory=dict)
     file_lacks: dict[str, list[str]] = Field(default_factory=dict)
 
@@ -96,6 +98,7 @@ class Facts:
     answer: str = ""
     commands: list[str] = field(default_factory=list)
     read: list[str] = field(default_factory=list)
+    web: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -204,6 +207,8 @@ def rule_problems(task: Task, result: Path, facts: Facts) -> list[str]:
     for pattern in rules.no_commands:
         if any(_found(pattern, command) for command in facts.commands):
             problems.append(f"ran a command the task ruled out (/{pattern}/)")
+    if rules.no_web and facts.web:
+        problems.append(f"used the web although the task ruled it out ({len(facts.web)} time(s))")
     for rel, patterns in rules.file_has.items():
         text = "\n".join(_lines(result / rel))
         problems += [f"{rel} lacks /{pattern}/" for pattern in patterns if not _found(pattern, text)]
@@ -267,7 +272,7 @@ def prove(task: Task, scratch: Path) -> list[str]:
 def gather(data_dir: Path) -> dict[str, Any]:
     """What a run's transcripts recorded: model calls, tokens, billed cost, commands and files read."""
     totals: dict[str, Any] = {"steps": 0, "tool_calls": 0, "prompt_tokens": 0, "completion_tokens": 0,
-                              "cost_usd": 0.0, "commands": [], "read": []}
+                              "cost_usd": 0.0, "commands": [], "read": [], "web": []}
     paths = [*data_dir.glob("projects/*/requests/*/agent_transcript.json"),
              *data_dir.glob("agent-runs/*/transcript.json")]
     for path in sorted(paths):
@@ -284,6 +289,7 @@ def gather(data_dir: Path) -> dict[str, Any]:
                                     if isinstance(message, dict) and message.get("role") == "assistant")
         totals["commands"] += [str(command) for command in data.get("commands") or []]
         totals["read"] += [str(entry) for entry in data.get("read") or []]
+        totals["web"] += [str(entry) for entry in data.get("web") or []]
     totals["cost_usd"] = round(totals["cost_usd"], 6)
     return totals
 
@@ -373,9 +379,14 @@ def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str,
     refused = next((str(row["refused"]) for row in turns if row.get("refused")), "") or not_run
     if refused:
         return {"outcome": "not_run", "reasons": [f"NOT RUN: {refused}"], "refused": True, "seconds": seconds,
-                **{key: value for key, value in used.items() if key not in ("commands", "read")}}
+                **{key: value for key, value in used.items() if key not in ("commands", "read", "web")}}
+    if any(row.get("over_capacity") for row in turns):
+        return {"outcome": "not_run", "reasons": ["NOT RUN: the provider was over capacity (HTTP 429)"],
+                "over_capacity": True, "seconds": seconds,
+                **{key: value for key, value in used.items() if key not in ("commands", "read", "web")}}
     facts = Facts(answer=str(turns[-1].get("answer") or "") if turns else "", commands=used.pop("commands"),
-                  read=used.pop("read"))
+                  read=used.pop("read"), web=used.pop("web"))
+    used["web_calls"] = len(facts.web)
     verdict = score(task, work, facts, cell / "score")
     (cell / "score.log").write_text("\n".join(verdict.reasons) + "\n\n" + verdict.log, encoding="utf-8")
     errors = [str(row["error"]) for row in turns if row.get("error")]
@@ -396,9 +407,11 @@ def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str,
 
 def run_suite(
     tasks: list[Task], run_dir: Path, *, model: str, reasoning: str, repeat: int = 1, jobs: int = 3,
-    budget_usd: float = 2.0, say: Any = print,
+    budget_usd: float = 2.0, say: Any = print, wait: Any = time.sleep,
 ) -> dict[str, Any]:
-    """Run every task `repeat` times, a few at once, until the budget is spent. Returns the report."""
+    """Run every task `repeat` times, a few at once, until the budget is spent. A task the provider had no room for
+    (HTTP 429) is run again after a pause, twice at most; if it still gets none, no later task is started. Returns
+    the report."""
     lock = threading.Lock()
     spent = [0.0]
     halted = [""]  # the provider's refusal (empty balance, bad key, unknown model): no later task is started
@@ -414,9 +427,19 @@ def run_suite(
             cell = {"outcome": "not_run", "reasons": [f"NOT RUN: the ${budget_usd:.2f} budget was spent"]}
         else:
             cell = run_cell(task, run_dir / f"{task.id}-{attempt}", model=model, reasoning=reasoning)
+            for pause in OVER_CAPACITY_WAITS:
+                if not cell.get("over_capacity"):
+                    break
+                with lock:
+                    spent[0] += float(cell.get("cost_usd") or 0.0)
+                say(f"WAITING  {task.id:26} the provider is over capacity; again in {pause} s")
+                wait(pause)
+                cell = run_cell(task, run_dir / f"{task.id}-{attempt}", model=model, reasoning=reasoning)
         with lock:
             if cell.get("refused"):
                 halted[0] = halted[0] or str(cell["reasons"][0]).removeprefix("NOT RUN: ")
+            elif cell.get("over_capacity"):
+                halted[0] = halted[0] or "the provider stayed over capacity (HTTP 429)"
             spent[0] += float(cell.get("cost_usd") or 0.0)
             rows[task.id].append(cell)
             say(f"{cell['outcome'].upper():8} {task.id:26} {cell.get('steps', 0):>3} calls "

@@ -18,15 +18,20 @@ from typing import Any
 from local_coder.hosted import hosted_chat
 from local_coder.machine import MachineConfig, is_hosted
 
+from . import web
 from .access import AccessPolicy
 from .loop import AgentRun, AgentSession, ChatFn
-from .prompts import ask_prompt, build_prompt
-from .tools import ToolBox
+from .prompts import ask_prompt, build_prompt, helper_prompt
+from .tools import ToolBox, ToolResult
 
 ASK_STEPS = 40
 ASK_SECONDS = 480
 # Questions keep a smaller working context: NVIDIA answers ~80K-token prompts slowly and fails them more often.
 ASK_CONTEXT_CHARS = 100_000
+# A helper answers one side question: fewer steps and less time than a question of the user's own.
+HELPER_STEPS = 20
+HELPER_SECONDS = 240
+HELPER_CONTEXT_CHARS = 100_000
 _OUTPUT_TOKENS = 16_384
 _BYTES_PER_TOKEN = 2
 
@@ -78,6 +83,57 @@ def runs_dir() -> Path:
     return data_root() / "agent-runs"
 
 
+def attach_helper(session: AgentSession, *, home: Path) -> None:
+    """Give a session the ask_helper tool: a read-only conversation of its own, with the same model and the same
+    view of the files, that returns only its answer. A helper has no helper, plan or write tools; its model calls
+    and cost are counted in the session that asked (`AgentSession.absorb`)."""
+    parent = session.toolbox
+
+    def ask(question: str) -> ToolResult:
+        number = len(session.helpers) + 1
+        toolbox = ToolBox(
+            parent.policy,
+            cwd=parent.cwd,
+            run_tmp=parent.run_tmp / f"helper-{number}",
+            cancel=session.cancel,
+            allow_find_project=parent.allow_find_project,
+            read_only=True,
+            web_fetch=parent.allow_web_fetch,
+            web_search=parent.allow_web_search,
+        )
+
+        def step(row: dict[str, Any]) -> None:
+            if session.on_step is not None:
+                session.on_step({**row, "helper": True})
+
+        helper = AgentSession(
+            chat=session.chat,
+            toolbox=toolbox,
+            system=helper_prompt(home=home, project=parent.policy.project, workdir=parent.policy.workdir),
+            context_chars=min(session.context_chars, HELPER_CONTEXT_CHARS),
+            cancel=session.cancel,
+            on_step=step,
+        )
+        run = helper.ask(question, max_steps=HELPER_STEPS, deadline=time.monotonic() + HELPER_SECONDS,
+                         hurry_after=0.6)
+        session.absorb(helper, question=question, run=run)
+        shutil.rmtree(toolbox.run_tmp, ignore_errors=True)
+        short = " ".join(question.split())[:90]
+        if run.status == "stopped":
+            return ToolResult("Stopped by the user.", "Helper stopped", ok=False, target=short)
+        if run.status == "error":
+            return ToolResult(f"The helper could not answer: {run.error or run.answer}", "The helper could not answer",
+                              ok=False, target=short)
+        note = "" if run.status == "answered" else " (it ran out of steps or time, so this may be incomplete)"
+        files = len(toolbox.read_paths)
+        return ToolResult(
+            f"The helper's answer{note}, after reading {files} file{'' if files == 1 else 's'}:\n\n{run.answer}",
+            f"A helper answered: {short}", target=short,
+        )
+
+    parent.helper = ask
+
+
 @dataclass
 class AskResult:
     """A question's answer plus what the agent looked at and opened."""
@@ -119,17 +175,20 @@ def run_ask(
         cancel=cancel,
         allow_open_project=True,
         allow_start_change=allow_change,
+        web_fetch=True,
+        web_search=web.search_ready(),
     )
     session = AgentSession(
         chat=chat,
         toolbox=toolbox,
-        system=ask_prompt(home=home, project=project, can_change=allow_change),
+        system=ask_prompt(home=home, project=project, can_change=allow_change, web_search=toolbox.allow_web_search),
         history=history,
         context_chars=min(context_chars, ASK_CONTEXT_CHARS),
         on_activity=on_activity,
         cancel=cancel,
         on_step=on_step,
     )
+    attach_helper(session, home=home)
     run = session.ask(question, max_steps=max_steps, deadline=time.monotonic() + seconds, hurry_after=0.5,
                       look_first=project is not None, images=images)
     opened = toolbox.opened  # only an explicit open_project: reading a repo to answer never switches to it
@@ -176,23 +235,30 @@ def build_session(
         # A project he names can still be read by its path.
         allow_find_project=False,
         mac_access=mac_access,
+        web_fetch=True,
+        web_search=web.search_ready(),
+        plan=True,
     )
-    return AgentSession(
+    session = AgentSession(
         chat=chat,
         toolbox=toolbox,
-        system=build_prompt(home=home, project=project, workdir=workdir, mac_access=mac_access),
+        system=build_prompt(home=home, project=project, workdir=workdir, mac_access=mac_access,
+                            web_search=toolbox.allow_web_search),
         history=history,
         context_chars=context_chars,
         on_activity=on_activity,
         cancel=cancel,
         on_step=on_step,
     )
+    attach_helper(session, home=home)
+    return session
 
 
 __all__ = [
     "AgentRun",
     "AskResult",
     "agent_capable",
+    "attach_helper",
     "build_session",
     "context_chars_for",
     "hosted_tool_chat",

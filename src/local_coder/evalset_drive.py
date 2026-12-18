@@ -71,8 +71,14 @@ def send(folder: Path, text: str, *, steps: int, seconds: int) -> dict[str, Any]
     """One user message, routed as the app routes it. Never raises: a failure is the turn's `error`. A turn the
     provider refused outright carries `refused`."""
     row = _send(folder, text, steps=steps, seconds=seconds)
-    refused = refusal(str(row.get("error") or "") + str(row.get("answer") or ""))
-    return {**row, "refused": refused} if refused else row
+    said = str(row.get("error") or "") + str(row.get("answer") or "")
+    refused = refusal(said)
+    if refused:
+        return {**row, "refused": refused}
+    # The provider had no room (a free model's shared capacity): the run says nothing about the engine.
+    if (row.get("error") or row.get("status") == "error") and "HTTP 429" in said:
+        return {**row, "over_capacity": True}
+    return row
 
 
 def _send(folder: Path, text: str, *, steps: int, seconds: int) -> dict[str, Any]:
