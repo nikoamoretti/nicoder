@@ -160,8 +160,15 @@ def server_start(cfg: MachineConfig, wait_s: int = 90) -> dict:
         "--alias", cfg.model_alias,
         "--parallel", "1",
         "--jinja",
-        "--reasoning", "off",
+        "-fa", "on",
+        "--sleep-idle-seconds", "600",
     ]
+    if cfg.reasoning_switch and cfg.reasoning != "off":
+        argv.extend(["--reasoning", "on", "--reasoning-format", "deepseek", "--reasoning-budget", "1536"])
+    else:
+        argv.extend(["--reasoning", "off"])
+    if "Bonsai-2.5" in cfg.model_alias:
+        argv.extend(["--min-p", "0"])
     log_path().parent.mkdir(parents=True, exist_ok=True)
     with log_path().open("ab") as handle:
         proc = subprocess.Popen(argv, stdout=handle, stderr=subprocess.STDOUT,

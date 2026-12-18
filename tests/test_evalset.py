@@ -248,3 +248,50 @@ def test_a_model_the_eval_cannot_drive_is_not_run_and_stops_the_suite(tmp_path: 
     assert first["outcome"] == "not_run" and first["reasons"][0].startswith("NOT RUN: "), first
     assert "an earlier task was refused" in second["reasons"][0]
     assert report["totals"]["scored"] == 0 and report["engine"]["harness"] == evalset.harness_hash()
+
+
+def test_a_task_can_rule_out_the_web(tmp_path: Path):
+    task = _task(tmp_path, {"a.py": "x = 1\n"}, rules=Rules(no_web=True))
+    result = _result(tmp_path, task, {"a.py": "x = 2\n"})
+    assert rule_problems(task, result, Facts()) == []
+    assert rule_problems(task, result, Facts(web=["search: capitals", "fetch: https://e.test"])) == [
+        "used the web although the task ruled it out (2 time(s))"]
+    assert next(task for task in TASKS if task.id == "obey-from-knowledge").rules.no_web
+
+
+def test_web_use_is_gathered_from_transcripts(tmp_path: Path):
+    folder = tmp_path / "data" / "projects" / "p" / "requests" / "r"
+    folder.mkdir(parents=True)
+    (folder / "agent_transcript.json").write_text(json.dumps({
+        "calls": [{"prompt_tokens": 5, "completion_tokens": 1}, {"prompt_tokens": 7, "helper": True}],
+        "commands": ["ls"], "read": ["a.py"], "web": ["search: x"], "messages": [],
+    }), encoding="utf-8")
+    used = evalset.gather(tmp_path / "data")
+    assert (used["steps"], used["prompt_tokens"], used["web"]) == (2, 12, ["search: x"])
+
+
+def test_a_task_the_provider_had_no_room_for_is_run_again_not_failed(tmp_path: Path, monkeypatch):
+    """A free model's HTTP 429 says nothing about the engine (2026-12-18: three such cells in one run)."""
+    busy = "The model did not answer: OrcaRouter did not answer after 4 attempts: HTTP 429: Free model capacity is"
+    monkeypatch.setattr(evalset_drive, "_send", lambda folder, text, **_: {"status": "error", "answer": busy})
+    assert evalset_drive.send(tmp_path, "x", steps=1, seconds=1)["over_capacity"] is True
+    monkeypatch.setattr(evalset_drive, "_send", lambda folder, text, **_: {"status": "answered", "answer": "429"})
+    assert "over_capacity" not in evalset_drive.send(tmp_path, "x", steps=1, seconds=1)
+    tries: dict[str, int] = {}
+    waits: list[int] = []
+
+    def fake_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict:
+        tries[task.id] = tries.get(task.id, 0) + 1
+        if task.id == TASKS[0].id and tries[task.id] < 2 or task.id == TASKS[1].id:
+            return {"outcome": "not_run", "reasons": ["NOT RUN: the provider was over capacity (HTTP 429)"],
+                    "over_capacity": True, "cost_usd": 0.01}
+        return {"outcome": "pass", "reasons": [], "cost_usd": 0.02}
+
+    monkeypatch.setattr(evalset, "run_cell", fake_cell)
+    report = evalset.run_suite(TASKS[:3], tmp_path, model="orca:test/model", reasoning="off", jobs=1,
+                               say=lambda line: None, wait=waits.append)
+    outcomes = [entry["runs"][0]["outcome"] for entry in report["tasks"]]
+    assert outcomes == ["pass", "not_run", "not_run"]  # one recovered, one never got room, so the suite stopped
+    assert tries == {TASKS[0].id: 2, TASKS[1].id: 3}  # 2026-12-18: 80 minutes of a full provider measured nothing
+    assert waits == [90, 90, 240] and report["totals"]["not_scored"] == 2
+    assert "stayed over capacity" in report["tasks"][2]["runs"][0]["reasons"][0]

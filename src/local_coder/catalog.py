@@ -49,7 +49,41 @@ def known_entries(home: Path | None = None) -> list[CatalogEntry]:
     root = home or _home()
     qwen_dir = root / ".cache" / "local-coder" / "models"
     bonsai_dir = root / "Models" / "Bonsai-demo"
+    bonsai25_dir = root / "Models" / "Bonsai-2.5-27B"
+    nanbeige_dir = root / "models" / "Nanbeige4.3-3B"
     return [
+        CatalogEntry(
+            id="bonsai25-27b",
+            name="Bonsai 2.5 27B (Ternary)",
+            model_file=str(bonsai25_dir / "Ternary-Bonsai-2.5-27B-PTQ1_0.gguf"),
+            model_alias="Ternary-Bonsai-2.5-27B-PTQ1_0",
+            server_binary=str(bonsai25_dir / "bin" / "llama-server"),
+            n_ctx=8192,
+            quantization="PTQ1_0",
+            note=("Strongest local coding brain (27B ternary, 6.0 GB). ~6.7 GB RAM — close heavy Chrome tabs when "
+                  "using; stop server when done."),
+            max_tokens=4096,
+            gen_timeout=600,
+            temperature=1.0,
+            top_p=0.95,
+            reasoning_switch=True,
+        ),
+        CatalogEntry(
+            id="nanbeige43-3b",
+            name="Nanbeige 4.3 3B",
+            model_file=str(nanbeige_dir / "Nanbeige4.3-3B-Q6_K.gguf"),
+            model_alias="Nanbeige4.3-3B-Q6_K",
+            server_binary="llama-server",
+            n_ctx=16384,
+            quantization="Q6_K",
+            note=("Lightweight 3B Looped Transformer (3.5 GB, ~3.0 GB footprint). Best everyday local model alongside "
+                  "Chrome/apps on 16GB Mac."),
+            max_tokens=4096,
+            gen_timeout=300,
+            temperature=0.6,
+            top_p=0.95,
+            reasoning_switch=True,
+        ),
         CatalogEntry(
             id="nemotron35-super",
             name="Nemotron 3.5 Super 120B",

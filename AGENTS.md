@@ -46,9 +46,15 @@
    does), and never Nicoder's own data, its app or the project's own folder.
    Key-shaped text in its output is hidden from the model, the environment stays
    scrubbed, and the step says "on your Mac". Questions and delegated drafts never get it. Questions are
-   read-only and may `open_project` the repo they found. Do not loosen these
-   rules further, add another unsandboxed path, or route the agent through a
-   foreign agent CLI.
+   read-only and may `open_project` the repo they found. Four more tools, Nico's call on 2026-12-18 ("add the
+   missing tools", after the audit listed what a top harness has): `web_fetch` reads one http(s) page as text
+   by running `curl` inside the same sandbox (it reaches nothing a sandboxed command could not); `web_search`
+   is one HTTPS request Nicoder itself sends to Tavily's search API with the key `TAVILY_API_KEY` (environment
+   or Keychain `key:TAVILY_API_KEY`), the only address it can reach, and it is offered only when that key
+   exists; `plan` keeps the model's checklist (change runs only); `ask_helper` answers a side question in a
+   read-only conversation of its own with the same model. Web text is marked as information, not
+   instructions. Do not loosen these rules further, add another unsandboxed path, or route the agent through
+   a foreign agent CLI.
 2. **Software owns truth.** Only the controller mutates `EpisodeState`. The model
    cannot write state, pick commands, or declare tests green. A model's "solved"
    is a validation request, nothing more.
@@ -108,6 +114,11 @@
   other is picked in the app's model browser.
 - `src/local_coder/server.py` — server lifecycle with explicit ownership; never
   kill a process this tool did not start, never take over an occupied port.
+  The local models Nico uses are Nanbeige 4.3 3B (everyday) and Bonsai 2.5 27B (`catalog.py`: `nanbeige43-3b`,
+  `bonsai25-27b`, with Bonsai 2.5's own llama-server). Their entries and start flags (reasoning follows the
+  switch with a 1,536-token budget, flash attention, sleep after 10 idle minutes, `--min-p 0` for Bonsai 2.5)
+  were set up in the installed engine on 2026-12-18 and carried into the repository the same day: before any
+  install, compare the installed `catalog.py` and `server.py` with the repository's, or the install erases them.
 - `src/local_coder/cli.py` — installed `local-coder` entry point; `accept` is
   transactional, `discard` preserves evidence unless `--with-evidence`.
 - `src/local_coder/accept.py` — single accept/discard implementation for CLI and app.
@@ -305,7 +316,24 @@
   web apps and only for a change that touched web files (`src/`, `public/`, a
   web suffix, `package.json`, `tsconfig*`; the blank starter's own files don't
   count), failures go back to the agent (two rounds), everything else records
-  `local_checks: not_run` with no repair round. The agent's scratch folders
+  `local_checks: not_run` with no repair round. `web.py` holds the two web tools: `fetch` builds the curl
+  command (http and https only, also across redirects; 30 s, 5 MB, binary refused), reads the body from the
+  run's temp folder and turns HTML into text (headings, lists, code blocks and link addresses kept; scripts,
+  styles, menus and footers dropped), 20,000 characters a call with `offset`; `search` returns title, address
+  and snippet, and its errors are plain sentences that never carry the key. `syntax.py` checks the file a
+  `write` or `edit` just left: JSON and TOML in the engine, Python, JavaScript, TypeScript/JSX (the project's
+  own esbuild, when it has one), shell and Swift by the language's own tool in the sandbox, read-only, 15 s;
+  a syntax error is added to the tool result with its line, a checker that is missing, slow or not understood
+  adds nothing, and the edit is never blocked or undone (syntax only: types are still the project's build).
+  `plan` stores the steps in the toolbox (`todo`, `doing`, `done`; at most 20), each call sends the whole
+  list, the step event carries it (`plan`) and a run cut at its limit is reminded of it. `ask_helper`
+  (`runner.attach_helper`): a second `AgentSession` with the same chat function, the same access policy and
+  a `read_only` toolbox (no write, edit, plan or helper of its own; its commands cannot write the working
+  copy), 20 steps and 240 s, at most six a request; only its answer returns to the conversation, its model
+  calls and cost are added to the request's (`AgentSession.absorb`, rows marked `helper`), its steps reach
+  the app marked `helper`, and its messages are kept in the transcript (`helpers`). When the loop pauses
+  commands because nothing was written, the web tools and the helper are paused with them. Delegated runs
+  (the MCP server) get none of the four. The agent's scratch folders
   (`.agenttmp`, `.cache`) stay out of every snapshot. Transcripts: `agent_transcript.json` per request,
   `~/.local/share/local-coder/agent-runs/` for questions.
 - `src/local_coder/mcp_server.py` + `agent/delegate.py` — delegation for other
@@ -325,7 +353,8 @@
   Keep left it: the task's rules, then its check command in the agent's sandbox on a copy with `check/` laid over
   (model-written code never runs outside the sandbox; with none, a task is BLOCKED). `prove` and the test suite
   show, with no model call, that every task's untouched folder fails and its reference solution passes. A provider
-  refusal (empty balance, rejected key, unknown model) is NOT RUN and stops the suite, as does the `--budget`;
+  refusal (empty balance, rejected key, unknown model) is NOT RUN and stops the suite, as does the `--budget`; a
+  task the provider had no room for (HTTP 429) is run again after 90 s and 240 s, and stops the suite if it still gets none;
   neither is ever counted as a fail, and a report with runs that were not scored is not saved as a baseline. Reports
   (`evals/agent/results/`) hold no absolute paths and carry a fingerprint of the engine's code, so two of them
   compare across squash merges (`compare`). Hosted models only; web apps, attachments and Mac commands are not

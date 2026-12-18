@@ -27,6 +27,9 @@ struct StepStyle {
         case "edit": (symbol, verb) = ("pencil.line", "Edited")
         case "bash": (symbol, verb) = (step.mac ? "desktopcomputer" : "terminal", described ? "" : "Ran")
         case "open_project": (symbol, verb) = ("arrow.up.forward.app", "Opened")
+        case "web_search", "web_fetch": (symbol, verb) = ("globe", "")
+        case "plan": (symbol, verb) = ("checklist", "")
+        case "ask_helper": (symbol, verb) = ("person.2", "")
         case "note": (symbol, verb) = ("text.bubble", "")
         default: (symbol, verb) = ("circle.dotted", "")
         }
@@ -385,12 +388,14 @@ struct TraceSummary: View {
         let counts = Dictionary(grouping: record.steps, by: \.tool).mapValues(\.count)
         let reads = counts["read", default: 0]
         let searches = counts["grep", default: 0] + counts["glob", default: 0] + counts["find_project", default: 0]
+        let pages = counts["web_search", default: 0] + counts["web_fetch", default: 0]
         let edits = counts["edit", default: 0] + counts["write", default: 0]
         let commands = counts["bash", default: 0]
         if reads > 0 { parts.append("\(reads) file\(reads == 1 ? "" : "s") read") }
         if searches > 0 { parts.append("\(searches) search\(searches == 1 ? "" : "es")") }
         if edits > 0 { parts.append("\(edits) edit\(edits == 1 ? "" : "s")") }
         if commands > 0 { parts.append("\(commands) command\(commands == 1 ? "" : "s")") }
+        if pages > 0 { parts.append("\(pages) web lookup\(pages == 1 ? "" : "s")") }
         if let cost = record.cost { parts.append(Self.cost(cost)) }
         return parts.joined(separator: " · ")
     }

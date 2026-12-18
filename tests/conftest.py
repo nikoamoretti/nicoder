@@ -38,6 +38,7 @@ def no_real_api_keys(monkeypatch):
     monkeypatch.setattr(orcarouter, "_item_exists", lambda: False)
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     monkeypatch.delenv("ORCAROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
 
 from local_coder.config import load_config  # noqa: E402
 from local_coder.controller import Controller  # noqa: E402
