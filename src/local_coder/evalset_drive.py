@@ -16,25 +16,41 @@ from typing import Any
 
 from .machine import MachineConfig, is_hosted, write_machine_config
 
+# A model on this Mac is served here for the eval: never on the app's port, so a run cannot touch the server in use.
+LOCAL_ENDPOINT = "http://127.0.0.1:8791"
+
 
 def write_config(model: str, reasoning: str) -> MachineConfig:
-    """The machine config for a hosted model, as picking it in the app would write it, with Mac access off."""
+    """The machine config for a model, as picking it in the app would write it, with Mac access off. A model that
+    runs on this Mac is served on the eval's own port, never the app's."""
     from .catalog import ORCA_PREFIX, entry_by_id, orca_entry
 
     entry = orca_entry(model.removeprefix(ORCA_PREFIX)) if model.startswith(ORCA_PREFIX) else entry_by_id(model)
     if entry is None:
         raise SystemExit(f"NOT RUN: unknown model {model}")
+    local = entry.provider == "local"
+    if local and not Path(entry.model_file).is_file():
+        raise SystemExit(f"NOT RUN: the file of {model} is not on this Mac")
     cfg = MachineConfig(
-        model_file="", server_binary="", endpoint=entry.endpoint, model_alias=entry.model_alias, n_ctx=entry.n_ctx,
+        model_file=entry.model_file if local else "", server_binary=entry.server_binary if local else "",
+        endpoint=LOCAL_ENDPOINT if local else entry.endpoint, model_alias=entry.model_alias, n_ctx=entry.n_ctx,
         quantization=entry.quantization, max_tokens=entry.max_tokens, gen_timeout=entry.gen_timeout,
         provider=entry.provider, api_key_name=entry.api_key_name, temperature=entry.temperature, top_p=entry.top_p,
         reasoning=reasoning if entry.reasoning_switch else "on", reasoning_switch=entry.reasoning_switch,
         mac_access=False,
     )
-    if not is_hosted(cfg):
-        raise SystemExit(f"NOT RUN: {model} runs on this Mac; the eval drives hosted models only")
     write_machine_config(cfg)
     return cfg
+
+
+def stop_model_server() -> None:
+    """Stop the model server this run started (its record is in the run's own config folder), if there is one."""
+    from .server import ServerError, server_stop
+
+    try:
+        server_stop()
+    except (ServerError, OSError):
+        pass
 
 
 def _change(folder: Path, text: str, *, steps: int, seconds: int, handoff: bool) -> dict[str, Any]:
@@ -118,10 +134,15 @@ def keep_last(folder: Path, turns: list[dict[str, Any]]) -> bool:
 def main(argv: list[str] | None = None) -> int:
     """`python -m local_coder.evalset_drive <spec.json>`."""
     spec = json.loads(Path((argv or sys.argv[1:])[0]).read_text(encoding="utf-8"))
-    write_config(str(spec["model"]), str(spec["reasoning"]))
+    cfg = write_config(str(spec["model"]), str(spec["reasoning"]))
     folder = Path(spec["folder"])
-    turns = [send(folder, str(text), steps=int(spec["steps"]), seconds=int(spec["seconds"])) for text in spec["turns"]]
-    kept = keep_last(folder, turns)
+    try:
+        turns = [send(folder, str(text), steps=int(spec["steps"]), seconds=int(spec["seconds"]))
+                 for text in spec["turns"]]
+        kept = keep_last(folder, turns)
+    finally:
+        if not is_hosted(cfg):
+            stop_model_server()  # a local model's memory is given back after every task
     Path(spec["out"]).write_text(json.dumps({"turns": turns, "kept": kept}, indent=2), encoding="utf-8")
     return 0
 

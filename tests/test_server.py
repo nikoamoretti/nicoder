@@ -149,10 +149,10 @@ def test_reasoning_follows_the_switch_and_bonsai_25_gets_its_sampling(config_hom
     monkeypatch.setattr(server_mod, "_health", fake_health)
     monkeypatch.setattr(server_mod, "_props", lambda endpoint, timeout=3.0: {"model_alias": "stub-model"})
     argvs = []
-    for reasoning in ("on", "off"):
+    for reasoning_switch in (True, False):
         cfg = machine.MachineConfig(model_file=str(model), server_binary=str(stub_binary),
                                     endpoint="http://127.0.0.1:18098", model_alias="Ternary-Bonsai-2.5-27B-PTQ1_0",
-                                    reasoning=reasoning, reasoning_switch=True)
+                                    reasoning="on", reasoning_switch=reasoning_switch)
         server_start(cfg, wait_s=10)
         record = json.loads((config_home / "server.json").read_text())
         argvs.append(record["argv"])

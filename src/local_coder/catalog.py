@@ -58,7 +58,7 @@ def known_entries(home: Path | None = None) -> list[CatalogEntry]:
             model_file=str(bonsai25_dir / "Ternary-Bonsai-2.5-27B-PTQ1_0.gguf"),
             model_alias="Ternary-Bonsai-2.5-27B-PTQ1_0",
             server_binary=str(bonsai25_dir / "bin" / "llama-server"),
-            n_ctx=8192,
+            n_ctx=16384,
             quantization="PTQ1_0",
             note=("Strongest local coding brain (27B ternary, 6.0 GB). ~6.7 GB RAM — close heavy Chrome tabs when "
                   "using; stop server when done."),

@@ -932,6 +932,9 @@ def run_general_request(
 
         cfg = load_machine_config()
         if agent_chat is None:
+            if not is_hosted(cfg):
+                _emit(listener, "model_starting", {})
+                ensure_model_server()
             _emit(listener, "activity", {"detail": f"Using {model} on {provider_place(cfg)}."})
         meta["model_id"] = model
         meta["engine"] = "agent"

@@ -32,8 +32,8 @@ from .machine import MachineConfig
 
 KEYCHAIN_PREFIX = "key:"
 _SECURITY = "/usr/bin/security"
-_PROVIDER_NAMES = {"nvidia": "NVIDIA", "orcarouter": "OrcaRouter"}
-_PROVIDER_PLACES = {"nvidia": "NVIDIA's servers", "orcarouter": "OrcaRouter"}
+_PROVIDER_NAMES = {"nvidia": "NVIDIA", "orcarouter": "OrcaRouter", "local": "the local model"}
+_PROVIDER_PLACES = {"nvidia": "NVIDIA's servers", "orcarouter": "OrcaRouter", "local": "this Mac"}
 _RETRY_STATUS = frozenset({500, 502, 503, 504})
 _READ_TIMEOUT_S = 120.0
 _ATTEMPTS = 3
@@ -149,9 +149,16 @@ def hosted_chat(
     `on_wait` hears one line when the provider cannot be reached and the call waits for the connection.
     With `drops_end_reply`, a reply the provider cuts off partway raises `ReplyCutOff` instead of being asked again.
     """
-    key, where = credential(cfg)
-    if not key:
-        raise HostedError(f"The {provider_name(cfg)} key was not found: {where}.")
+    if cfg.provider == "local":
+        from .server import server_start, server_status
+
+        if not server_status(cfg).get("healthy"):
+            server_start(cfg, wait_s=300)
+        key = ""
+    else:
+        key, where = credential(cfg)
+        if not key:
+            raise HostedError(f"The {provider_name(cfg)} key was not found: {where}.")
     payload: dict[str, Any] = {**body, "stream": True, "stream_options": {"include_usage": True}}
     extra_headers: dict[str, str] = {}
     if cfg.provider == "orcarouter":
@@ -222,7 +229,10 @@ def _stream_once(
     cancel: threading.Event | None = None,
 ) -> dict[str, Any]:
     url = f"{cfg.endpoint.rstrip('/')}/v1/chat/completions"
-    headers = {"Authorization": f"Bearer {key}", "Accept": "text/event-stream", **extra_headers}
+    headers = {"Accept": "text/event-stream", **extra_headers}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    read_timeout = max(_READ_TIMEOUT_S, float(cfg.gen_timeout)) if cfg.provider == "local" else _READ_TIMEOUT_S
     deadline = time.monotonic() + max(30, int(cfg.gen_timeout))
     content: list[str] = []
     reasoning: list[str] = []
@@ -235,7 +245,7 @@ def _stream_once(
     started = time.perf_counter()
     try:
         with httpx.Client(
-            timeout=httpx.Timeout(_READ_TIMEOUT_S, connect=15.0), trust_env=False, follow_redirects=False,
+            timeout=httpx.Timeout(read_timeout, connect=15.0), trust_env=False, follow_redirects=False,
         ) as client, client.stream("POST", url, json=payload, headers=headers) as response:
             if response.status_code != 200:
                 _raise_for_status(cfg, response)

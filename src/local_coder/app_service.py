@@ -747,6 +747,11 @@ def _agent_chat(
         if listener is not None:
             listener({"type": "activity", "data": data, "phrase": str(data.get("detail") or "")})
 
+    if not is_hosted(cfg):
+        if not server_status(cfg).get("healthy"):
+            step({"detail": f"Starting {cfg.model_alias} on this Mac…"})
+        ensure_server(wait_s=300)
+
     asked = run_ask(
         f"{question}\n\n({extra})" if extra else question,
         project=repo,
@@ -932,9 +937,15 @@ def _local_chat_completion(
             raise AppError(f"The model did not answer: {exc}", code="chat") from exc
     else:
         url = f"{cfg.endpoint.rstrip('/')}/v1/chat/completions"
+        local_payload: dict[str, Any] = {
+            **payload,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        if "Bonsai-2.5" in (cfg.model_alias or ""):
+            local_payload["min_p"] = 0
         try:
             with httpx.Client(timeout=cfg.gen_timeout, trust_env=False, follow_redirects=False) as client:
-                response = client.post(url, json=payload)
+                response = client.post(url, json=local_payload)
         except (httpx.HTTPError, OSError) as exc:
             raise AppError(f"The local model did not answer: {exc}", code="chat") from exc
         if response.status_code != 200:

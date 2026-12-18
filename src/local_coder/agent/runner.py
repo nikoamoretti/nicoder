@@ -36,9 +36,15 @@ _OUTPUT_TOKENS = 16_384
 _BYTES_PER_TOKEN = 2
 
 
+_LOCAL_AGENT_MODELS = ("Bonsai-2.5", "Nanbeige4.3")
+
+
 def agent_capable(cfg: MachineConfig) -> bool:
     """Whether the selected model drives Nicoder's agent (it must return native tool calls)."""
-    return is_hosted(cfg)
+    if is_hosted(cfg):
+        return True
+    alias = cfg.model_alias or ""
+    return cfg.provider == "local" and any(tag in alias for tag in _LOCAL_AGENT_MODELS)
 
 
 def hosted_tool_chat(
@@ -61,6 +67,8 @@ def hosted_tool_chat(
             body["temperature"] = cfg.temperature or 0.3
         if cfg.top_p:
             body["top_p"] = cfg.top_p
+        if not is_hosted(cfg) and "Bonsai-2.5" in (cfg.model_alias or ""):
+            body["min_p"] = 0
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -73,6 +81,10 @@ def hosted_tool_chat(
 def context_chars_for(cfg: MachineConfig) -> int:
     """Conversation size the loop keeps under, counted conservatively at two bytes per token."""
     output = min(_OUTPUT_TOKENS, int(cfg.max_tokens or _OUTPUT_TOKENS))
+    if not is_hosted(cfg):
+        # Local llama-server has a fixed n_ctx; reserve room for tool schemas (~1.5K tok) and output.
+        reserve = min(output, max(1024, int(cfg.n_ctx) // 3)) + 1536
+        return max(8_000, (int(cfg.n_ctx) - reserve) * _BYTES_PER_TOKEN)
     return max(40_000, (int(cfg.n_ctx) - output - 1024) * _BYTES_PER_TOKEN)
 
 

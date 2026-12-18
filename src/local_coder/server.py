@@ -163,7 +163,7 @@ def server_start(cfg: MachineConfig, wait_s: int = 90) -> dict:
         "-fa", "on",
         "--sleep-idle-seconds", "600",
     ]
-    if cfg.reasoning_switch and cfg.reasoning != "off":
+    if cfg.reasoning_switch:
         argv.extend(["--reasoning", "on", "--reasoning-format", "deepseek", "--reasoning-budget", "1536"])
     else:
         argv.extend(["--reasoning", "off"])

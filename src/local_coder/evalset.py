@@ -11,6 +11,7 @@ BLOCKED, never scored. Reports hold no absolute paths, so they are committed and
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import fnmatch
 import hashlib
@@ -18,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -339,8 +341,83 @@ def task_hash(task: Task) -> str:
     return digest.hexdigest()[:12]
 
 
-def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str, Any]:
-    """One task, once: a fresh copy of its folder, the engine in its own process, Keep, then the score."""
+def away_seconds() -> float | None:
+    """Seconds since the last keyboard or mouse input on this Mac; None when macOS does not say."""
+    try:
+        out = subprocess.run(["/usr/sbin/ioreg", "-c", "IOHIDSystem"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.search(r'"HIDIdleTime" = (\d+)', out.stdout)
+    return int(found.group(1)) / 1e9 if found else None
+
+
+def model_server_running() -> bool:
+    """Whether any llama.cpp server runs on this Mac (the app's, or another tool's): two models at once freeze it."""
+    try:
+        return subprocess.run(["/usr/bin/pgrep", "-f", "llama-server"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+class AwayGate:
+    """Lets a task start only after `minutes` without keyboard or mouse input and with no other model server
+    running, and says so when the user is back (`back`): the task is then stopped and run again later."""
+
+    def __init__(self, minutes: float, *, idle: Any = away_seconds, busy: Any = model_server_running,
+                 sleep: Any = time.sleep, say: Any = print) -> None:
+        self.seconds, self.idle, self.busy, self.sleep, self.say = minutes * 60, idle, busy, sleep, say
+
+    def wait(self) -> None:
+        """Return once the Mac has been left alone long enough."""
+        told = False
+        while True:
+            idle = self.idle()
+            if idle is not None and idle >= self.seconds and not self.busy():
+                return
+            if not told:
+                self.say(f"WAITING  until the Mac has been left alone for {self.seconds / 60:.0f} minutes")
+                told = True
+            self.sleep(30)
+
+    def back(self) -> bool:
+        """True when the keyboard or mouse was used in the last few seconds."""
+        idle = self.idle()
+        return idle is not None and idle < 5
+
+
+def _drive(cell: Path, env: dict[str, str], timeout: float, stop: Any) -> tuple[int | None, str]:
+    """Run the driver for one cell. Returns its exit code (None when it ran out of time) and why it was stopped
+    early ("" when it was not). A model server the cell started is stopped whatever happened."""
+    command = [sys.executable, "-m", "local_coder.evalset_drive", str(cell / "spec.json")]
+    deadline = time.monotonic() + timeout
+    stopped = ""
+    with (cell / "drive.log").open("w", encoding="utf-8") as log:
+        proc = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, text=True,
+                                start_new_session=True)
+        while proc.poll() is None:
+            if stop is not None and stop():
+                stopped = "the Mac was in use again"
+            elif time.monotonic() > deadline:
+                stopped = "time"
+            if stopped:
+                with contextlib.suppress(OSError):
+                    os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(OSError):
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                break
+            time.sleep(1)
+    subprocess.run([sys.executable, "-c", "from local_coder.evalset_drive import stop_model_server as s; s()"],
+                   env=env, capture_output=True, timeout=60, check=False)
+    return (None if stopped == "time" else proc.returncode), ("" if stopped == "time" else stopped)
+
+
+def run_cell(task: Task, cell: Path, *, model: str, reasoning: str, stop: Any = None) -> dict[str, Any]:
+    """One task, once: a fresh copy of its folder, the engine in its own process, Keep, then the score. With `stop`
+    (asked every second), a task is given up when it says so: NOT RUN, `interrupted`."""
     from .machine import config_dir
 
     shutil.rmtree(cell, ignore_errors=True)
@@ -358,18 +435,19 @@ def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str,
            "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
     started = time.monotonic()
     crashed = not_run = ""
-    try:
-        done = subprocess.run([sys.executable, "-m", "local_coder.evalset_drive", str(cell / "spec.json")], env=env,
-                              capture_output=True, text=True, timeout=len(task.turns) * (task.seconds + 300) + 120)
-        (cell / "drive.log").write_text(done.stdout + done.stderr, encoding="utf-8")
-        # the driver's own refusal (a model this eval cannot drive): the task never started
-        not_run = next((line.removeprefix("NOT RUN: ").strip() for line in done.stderr.splitlines()
-                        if line.startswith("NOT RUN: ")), "")
-        if done.returncode != 0 and not not_run:
-            crashed = "the engine process failed"
-    except subprocess.TimeoutExpired:
-        crashed = "the engine process did not finish in time"
+    code, interrupted = _drive(cell, env, len(task.turns) * (task.seconds + 300) + 120, stop)
     seconds = round(time.monotonic() - started)
+    if interrupted:
+        return {"outcome": "not_run", "reasons": [f"NOT RUN: {interrupted}"], "interrupted": True, "seconds": seconds}
+    if code is None:
+        crashed = "the engine process did not finish in time"
+    else:
+        # the driver's own refusal (a model this eval cannot drive): the task never started
+        log = (cell / "drive.log").read_text(encoding="utf-8", errors="replace")
+        not_run = next((line.removeprefix("NOT RUN: ").strip() for line in log.splitlines()
+                        if line.startswith("NOT RUN: ")), "")
+        if code != 0 and not not_run:
+            crashed = "the engine process failed"
     try:
         driven = json.loads((cell / "drive.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -407,11 +485,12 @@ def run_cell(task: Task, cell: Path, *, model: str, reasoning: str) -> dict[str,
 
 def run_suite(
     tasks: list[Task], run_dir: Path, *, model: str, reasoning: str, repeat: int = 1, jobs: int = 3,
-    budget_usd: float = 2.0, say: Any = print, wait: Any = time.sleep,
+    budget_usd: float = 2.0, say: Any = print, wait: Any = time.sleep, gate: AwayGate | None = None,
 ) -> dict[str, Any]:
     """Run every task `repeat` times, a few at once, until the budget is spent. A task the provider had no room for
-    (HTTP 429) is run again after a pause, twice at most; if it still gets none, no later task is started. Returns
-    the report."""
+    (HTTP 429) is run again after a pause, twice at most; if it still gets none, no later task is started. With a
+    `gate`, a task starts only while the Mac is left alone, and one that the user's return stopped is run again from
+    the start the next time it is. Returns the report."""
     lock = threading.Lock()
     spent = [0.0]
     halted = [""]  # the provider's refusal (empty balance, bad key, unknown model): no later task is started
@@ -425,6 +504,14 @@ def run_suite(
                                     "reasons": [f"NOT RUN: an earlier task was refused ({refused})"]}
         elif over:
             cell = {"outcome": "not_run", "reasons": [f"NOT RUN: the ${budget_usd:.2f} budget was spent"]}
+        elif gate is not None:
+            while True:
+                gate.wait()
+                cell = run_cell(task, run_dir / f"{task.id}-{attempt}", model=model, reasoning=reasoning,
+                                stop=gate.back)
+                if not cell.get("interrupted"):
+                    break
+                say(f"STOPPED  {task.id:26} the Mac is in use again; this task starts over later")
         else:
             cell = run_cell(task, run_dir / f"{task.id}-{attempt}", model=model, reasoning=reasoning)
             for pause in OVER_CAPACITY_WAITS:
@@ -560,6 +647,14 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def runs_on_this_mac(model: str) -> bool:
+    """Whether the model is one llama.cpp serves here: such a run takes the Mac's memory, one task at a time."""
+    from .catalog import entry_by_id
+
+    entry = entry_by_id(model)
+    return entry is not None and entry.provider == "local"
+
+
 def main(argv: list[str] | None = None) -> int:
     """`python -m local_coder.evalset list | prove | run | compare`."""
     parser = argparse.ArgumentParser(prog="python -m local_coder.evalset", description=__doc__.split("\n\n")[0])
@@ -570,12 +665,16 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--only", default="", help="task ids, comma-separated")
         sub.add_argument("--tier", default="", help="one tier, such as core")
     runner = commands.choices["run"]
-    runner.add_argument("--model", required=True, help="a hosted model id from the app, such as orca:qwen/qwen3.8-27b")
+    runner.add_argument("--model", required=True,
+                        help="a model id from the app: orca:<id>, or one on this Mac such as bonsai25-27b")
     runner.add_argument("--reasoning", choices=("on", "off"), default="off")
     runner.add_argument("--repeat", type=int, default=1)
     runner.add_argument("--jobs", type=int, default=3)
     runner.add_argument("--budget", type=float, default=2.0,
                         help="stop starting tasks once this many dollars are billed")
+    runner.add_argument("--when-away", type=float, default=0.0, metavar="MINUTES",
+                        help="start a task only after this long without keyboard or mouse input, and stop it if "
+                             "the Mac is used again (a model on this Mac: always one task at a time)")
     runner.add_argument("--runs", type=Path, default=DEFAULT_RUNS, help="where run folders (transcripts, logs) go")
     runner.add_argument("--save", action="store_true", help=f"also write the report into {DEFAULT_RESULTS.name}/")
     differ = commands.add_parser("compare")
@@ -603,7 +702,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if unfair else 0
     run_dir = args.runs / f"{time.strftime('%Y%m%d-%H%M%S')}-{_slug(args.model)}"
     report = run_suite(tasks, run_dir, model=args.model, reasoning=reasoning_label(args.model, args.reasoning),
-                       repeat=args.repeat, jobs=args.jobs, budget_usd=args.budget)
+                       repeat=args.repeat, jobs=1 if runs_on_this_mac(args.model) else args.jobs,
+                       budget_usd=args.budget, gate=AwayGate(args.when_away) if args.when_away > 0 else None)
     text = json.dumps(report, indent=2) + "\n"
     (run_dir / "report.json").write_text(text, encoding="utf-8")
     print(summary(report))
