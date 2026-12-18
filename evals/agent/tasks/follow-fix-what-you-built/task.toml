@@ -1,0 +1,7 @@
+title = "Build a small tool, then fix it after a complaint"
+area = "follow"
+turns = [
+  "Write wordcount.py: `count_words(text)` returns a dict of each word and how often it appears, and `python3 wordcount.py FILE` prints the five most common words of that file as `word: n`, most common first.",
+  "It treats 'Hello,' and 'hello' as different words. Make it ignore capitals and the punctuation around words.",
+]
+check = "python3 -m unittest discover -s tests -q"

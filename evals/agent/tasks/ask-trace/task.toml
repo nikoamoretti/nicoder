@@ -1,0 +1,8 @@
+title = "Trace which code leads to a file being written"
+area = "ask"
+kind = "question"
+repo_dir = "../ask-where/repo"
+turns = ["Which function writes the cache file to disk, and which functions lead to it being called?"]
+[rules]
+no_changes = true
+answer_has = ['_write_cache', 'save_snapshot', 'run_sync', 'cmd_refresh']

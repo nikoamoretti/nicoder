@@ -1,0 +1,2 @@
+`_write_cache` in `parcel/store.py` writes the file. Only `save_snapshot` (same file) calls it, and that is
+called from `run_sync` in `parcel/sync.py` and from `cmd_refresh` in `parcel/cli.py`.

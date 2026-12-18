@@ -1,0 +1,7 @@
+title = "Find where a value is decided and work it out"
+area = "ask"
+kind = "question"
+turns = ["Where is the wait between retries decided, and how many seconds is it after the third failed attempt?"]
+[rules]
+no_changes = true
+answer_has = ['net\.py|retry_delay', '\b18\b']

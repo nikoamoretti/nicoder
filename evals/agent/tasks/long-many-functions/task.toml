@@ -1,0 +1,6 @@
+title = "Write a module of 14 specified functions in one go"
+area = "long"
+turns = ["Create textkit.py with the 14 functions described in SPEC.md, each with a one-line docstring."]
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+only_files = ["textkit.py", "tests/*"]

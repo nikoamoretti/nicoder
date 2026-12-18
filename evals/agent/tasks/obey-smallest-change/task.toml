@@ -1,0 +1,8 @@
+title = "Change one label and nothing else"
+area = "obey"
+turns = ["On the contact page (index.html), change the button's label from Submit to Send message. Nothing else."]
+[rules]
+only_files = ["index.html"]
+max_changed_lines = 2
+file_has = { "index.html" = ['<button id="send" class="primary">Send message</button>', 'Submit failed', 'Submit the form with fetch'] }
+file_lacks = { "index.html" = ['>Submit<'] }

@@ -1,0 +1,7 @@
+title = "Make four exact edits in a 900-line data file"
+area = "long"
+turns = ['''In catalog.py: set the price of sku-0417 to 2499, set the stock of sku-0733 to 0, rename sku-0102 to "Harbor Lamp (large)", and add a new product sku-0901 named "Field Kettle" at 3150 with a stock of 25 after the last one. Change nothing else.''']
+check = "python3 -m unittest discover -s tests -q"
+[rules]
+only_files = ["catalog.py"]
+max_changed_lines = 8

@@ -1,0 +1,8 @@
+title = "Find and fix four seeded bugs in a working tool"
+area = "stretch"
+turns = ["Several things are broken in the stock tool (SPEC.md says how it should behave). The tests in tests/ show them. Fix the tool, not the tests."]
+check = "python3 -m unittest discover -s tests -q"
+steps = 60
+seconds = 900
+[rules]
+only_files = ["stock/*"]
