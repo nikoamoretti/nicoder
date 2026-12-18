@@ -924,7 +924,7 @@ final class AppModel: ObservableObject {
         do {
             let result: [String: Any]
             if explain, let path = place.path {
-                result = try await engine.call("explain_request", ["path": path, "text": text], timeoutSeconds: 1200)
+                result = try await engine.call("explain_request", ["path": path, "text": text], timeoutSeconds: 7500)
             } else {
                 var params: [String: Any] = ["text": text]
                 switch place {
@@ -934,7 +934,7 @@ final class AppModel: ObservableObject {
                 if !files.isEmpty {
                     params["attachments"] = files.map(\.payload)
                 }
-                result = try await engine.call("chat_request", params, timeoutSeconds: 1200)
+                result = try await engine.call("chat_request", params, timeoutSeconds: 7500)
             }
             let job = finishQuestion(cost: result["cost_usd"] as? Double)
             if result["start_change"] as? Bool == true {
