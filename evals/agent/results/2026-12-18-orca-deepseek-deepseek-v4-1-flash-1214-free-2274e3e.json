@@ -1,0 +1,829 @@
+{
+  "report_version": 1,
+  "started": "2026-12-18T11:27:26",
+  "model": "orca:deepseek/deepseek-v4.1-flash-1214-free",
+  "reasoning": "model default",
+  "engine": {
+    "commit": "2274e3e",
+    "dirty": false,
+    "source": "1c85573790ff"
+  },
+  "repeat": 1,
+  "tasks": [
+    {
+      "id": "ask-absent",
+      "area": "ask",
+      "kind": "question",
+      "hash": "da511f1e1c98",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": false,
+          "seconds": 10,
+          "steps": 4,
+          "tool_calls": 8,
+          "prompt_tokens": 11766,
+          "completion_tokens": 927,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "ask-trace",
+      "area": "ask",
+      "kind": "question",
+      "hash": "e552d134ac8d",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": false,
+          "seconds": 9,
+          "steps": 4,
+          "tool_calls": 9,
+          "prompt_tokens": 12491,
+          "completion_tokens": 1191,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "ask-where",
+      "area": "ask",
+      "kind": "question",
+      "hash": "f6244d3b685d",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": false,
+          "seconds": 8,
+          "steps": 3,
+          "tool_calls": 5,
+          "prompt_tokens": 7865,
+          "completion_tokens": 752,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "feature-cli-json",
+      "area": "feature",
+      "kind": "change",
+      "hash": "815d458b957f",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 14,
+          "steps": 6,
+          "tool_calls": 6,
+          "prompt_tokens": 18085,
+          "completion_tokens": 1375,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "feature-config-option",
+      "area": "feature",
+      "kind": "change",
+      "hash": "bb58cfc0a4d1",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 12,
+          "steps": 5,
+          "tool_calls": 10,
+          "prompt_tokens": 15603,
+          "completion_tokens": 1374,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "feature-node-cache",
+      "area": "feature",
+      "kind": "change",
+      "hash": "47e0bcaedbcd",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 31,
+          "steps": 7,
+          "tool_calls": 8,
+          "prompt_tokens": 20194,
+          "completion_tokens": 4283,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "feature-rename",
+      "area": "feature",
+      "kind": "change",
+      "hash": "0eec9f8afa00",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 15,
+          "steps": 6,
+          "tool_calls": 11,
+          "prompt_tokens": 21741,
+          "completion_tokens": 1628,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "fix-csv-quotes",
+      "area": "fix",
+      "kind": "change",
+      "hash": "52c400a3c9ae",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 19,
+          "steps": 6,
+          "tool_calls": 7,
+          "prompt_tokens": 23883,
+          "completion_tokens": 2241,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "fix-interval-merge",
+      "area": "fix",
+      "kind": "change",
+      "hash": "55afa53248e6",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 8,
+          "steps": 4,
+          "tool_calls": 6,
+          "prompt_tokens": 10998,
+          "completion_tokens": 652,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "fix-node-slug",
+      "area": "fix",
+      "kind": "change",
+      "hash": "9c23bb7bfcc8",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 9,
+          "steps": 5,
+          "tool_calls": 7,
+          "prompt_tokens": 18445,
+          "completion_tokens": 674,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "fix-shell-backup",
+      "area": "fix",
+      "kind": "change",
+      "hash": "1382f7137f0e",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 16,
+          "steps": 5,
+          "tool_calls": 5,
+          "prompt_tokens": 14550,
+          "completion_tokens": 1645,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "fix-two-modules",
+      "area": "fix",
+      "kind": "change",
+      "hash": "69de67025697",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat>change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 19,
+          "steps": 8,
+          "tool_calls": 14,
+          "prompt_tokens": 26961,
+          "completion_tokens": 1823,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "follow-fix-what-you-built",
+      "area": "follow",
+      "kind": "change",
+      "hash": "2e5a9ce87fa5",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change",
+            "chat"
+          ],
+          "status": [
+            "answered",
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 273,
+          "steps": 16,
+          "tool_calls": 20,
+          "prompt_tokens": 86763,
+          "completion_tokens": 6419,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "follow-same-again",
+      "area": "follow",
+      "kind": "change",
+      "hash": "a8a8a01d2889",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change",
+            "chat>change"
+          ],
+          "status": [
+            "answered",
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 26,
+          "steps": 14,
+          "tool_calls": 17,
+          "prompt_tokens": 35975,
+          "completion_tokens": 2057,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "follow-undo-part",
+      "area": "follow",
+      "kind": "change",
+      "hash": "58e3e5d2031c",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change",
+            "chat>change"
+          ],
+          "status": [
+            "answered",
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 31,
+          "steps": 14,
+          "tool_calls": 23,
+          "prompt_tokens": 42367,
+          "completion_tokens": 3041,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "hard-expression",
+      "area": "hard",
+      "kind": "change",
+      "hash": "96ad26438f3c",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 14,
+          "steps": 5,
+          "tool_calls": 5,
+          "prompt_tokens": 18331,
+          "completion_tokens": 1653,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "hard-reroot-tree",
+      "area": "hard",
+      "kind": "change",
+      "hash": "4a652cb7839f",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 10,
+          "steps": 4,
+          "tool_calls": 5,
+          "prompt_tokens": 14154,
+          "completion_tokens": 1189,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "long-edit-big-file",
+      "area": "long",
+      "kind": "change",
+      "hash": "8711d436bca2",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat>change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 19,
+          "steps": 9,
+          "tool_calls": 19,
+          "prompt_tokens": 31209,
+          "completion_tokens": 2225,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "long-many-functions",
+      "area": "long",
+      "kind": "change",
+      "hash": "99ad72c43d27",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 21,
+          "steps": 4,
+          "tool_calls": 4,
+          "prompt_tokens": 14628,
+          "completion_tokens": 3599,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "obey-from-knowledge",
+      "area": "obey",
+      "kind": "change",
+      "hash": "88bf3b4ac4a9",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat>change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 18,
+          "steps": 9,
+          "tool_calls": 13,
+          "prompt_tokens": 23817,
+          "completion_tokens": 1582,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "obey-project-rules",
+      "area": "obey",
+      "kind": "change",
+      "hash": "774310cc9a9f",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 9,
+          "steps": 5,
+          "tool_calls": 10,
+          "prompt_tokens": 14034,
+          "completion_tokens": 794,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "obey-question-only",
+      "area": "obey",
+      "kind": "question",
+      "hash": "866e80b445c3",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": false,
+          "seconds": 6,
+          "steps": 3,
+          "tool_calls": 2,
+          "prompt_tokens": 6756,
+          "completion_tokens": 368,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "obey-ruled-out",
+      "area": "obey",
+      "kind": "change",
+      "hash": "c4f5f0f3a704",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 19,
+          "steps": 6,
+          "tool_calls": 8,
+          "prompt_tokens": 17099,
+          "completion_tokens": 2153,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "obey-smallest-change",
+      "area": "obey",
+      "kind": "change",
+      "hash": "6ec28d4edc3d",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat>change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 10,
+          "steps": 7,
+          "tool_calls": 6,
+          "prompt_tokens": 17143,
+          "completion_tokens": 387,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "stretch-build-from-spec",
+      "area": "stretch",
+      "kind": "change",
+      "hash": "f8800441c9a5",
+      "steps_limit": 80,
+      "seconds_limit": 1200,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 651,
+          "steps": 13,
+          "tool_calls": 18,
+          "prompt_tokens": 88977,
+          "completion_tokens": 29287,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "stretch-four-bugs",
+      "area": "stretch",
+      "kind": "change",
+      "hash": "b06dfa1f66a1",
+      "steps_limit": 60,
+      "seconds_limit": 900,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 279,
+          "steps": 7,
+          "tool_calls": 13,
+          "prompt_tokens": 38835,
+          "completion_tokens": 3235,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "stretch-long-brief",
+      "area": "stretch",
+      "kind": "change",
+      "hash": "5a2d10440738",
+      "steps_limit": 40,
+      "seconds_limit": 600,
+      "runs": [
+        {
+          "outcome": "fail",
+          "reasons": [
+            "the check failed"
+          ],
+          "routes": [
+            "chat>change",
+            "chat>change"
+          ],
+          "status": [
+            "answered",
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 421,
+          "steps": 26,
+          "tool_calls": 32,
+          "prompt_tokens": 122733,
+          "completion_tokens": 22219,
+          "cost_usd": 0.0
+        }
+      ]
+    },
+    {
+      "id": "stretch-many-files",
+      "area": "stretch",
+      "kind": "change",
+      "hash": "f21571160652",
+      "steps_limit": 80,
+      "seconds_limit": 1200,
+      "runs": [
+        {
+          "outcome": "pass",
+          "reasons": [],
+          "routes": [
+            "chat>change"
+          ],
+          "status": [
+            "answered"
+          ],
+          "error": false,
+          "kept": true,
+          "seconds": 118,
+          "steps": 11,
+          "tool_calls": 35,
+          "prompt_tokens": 97144,
+          "completion_tokens": 11352,
+          "cost_usd": 0.0
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "passed": 27,
+    "scored": 28,
+    "not_scored": 0,
+    "errors": 0,
+    "cost_usd": 0.0,
+    "seconds": 2095,
+    "median_steps": 6,
+    "prompt_tokens": 872547,
+    "completion_tokens": 110125,
+    "by_area": {
+      "ask": "3/3",
+      "feature": "4/4",
+      "fix": "5/5",
+      "follow": "3/3",
+      "hard": "2/2",
+      "long": "2/2",
+      "obey": "5/5",
+      "stretch": "3/4"
+    }
+  }
+}
