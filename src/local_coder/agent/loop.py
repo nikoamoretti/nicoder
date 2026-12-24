@@ -110,6 +110,9 @@ _CUT_OFF = (
 )
 _KEEP_RECENT = 6
 _RECENT_TOOL_CHARS = 4000
+# Over the limit, old tool output is dropped down to this share of it, in one batch: stopping right at the limit
+# rewrote an early message on almost every later call, so a provider's prompt cache could not be reused.
+_COMPACT_TO = 0.70
 _LIMIT_TEXT = {
     "step_limit": "I reached the step limit for this request before finishing.",
     "time_limit": "I ran out of time for this request before finishing.",
@@ -498,13 +501,16 @@ class AgentSession:
         total = sum(_size(message) for message in self.messages)
         if total <= self.context_chars:
             return
+        target = int(self.context_chars * _COMPACT_TO)
         protected = max(1, len(self.messages) - _KEEP_RECENT)
         for message in self.messages[:protected]:
             if message.get("role") == "tool" and message.get("content") != DROPPED:
                 total -= len(str(message.get("content") or "")) - len(DROPPED)
                 message["content"] = DROPPED
-                if total <= self.context_chars:
+                if total <= target:
                     return
+        if total <= self.context_chars:
+            return
         for message in self.messages[protected:]:
             content = str(message.get("content") or "")
             if message.get("role") == "tool" and len(content) > _RECENT_TOOL_CHARS:

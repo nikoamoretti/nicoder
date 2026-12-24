@@ -190,6 +190,36 @@ def test_oldest_tool_output_is_dropped_first(home):
     assert tools[1] == big
 
 
+def _tool_turn(number: int, size: int) -> list[dict]:
+    return [
+        {"role": "assistant", "content": "", "tool_calls": [_call("read", {}, str(number))]},
+        {"role": "tool", "tool_call_id": str(number), "content": "x" * size},
+    ]
+
+
+def test_trimming_leaves_room_so_the_next_turns_keep_earlier_messages(home):
+    session = _session(home, Script(), context_chars=20_000)
+    for number in range(12):
+        session.messages += _tool_turn(number, 2000)
+    session._compact()
+    earlier = json.loads(json.dumps(session.messages))
+    assert earlier[2]["content"] == DROPPED
+    for number in range(12, 15):
+        session.messages += _tool_turn(number, 1500)
+        session._compact()
+        assert session.messages[: len(earlier)] == earlier
+
+
+def test_recent_output_is_not_cut_once_the_conversation_fits(home):
+    session = _session(home, Script(), context_chars=20_000)
+    for number, size in enumerate((5000, 5500, 5500, 5500)):
+        session.messages += _tool_turn(number, size)
+    session._compact()
+    tools = [row["content"] for row in session.messages if row["role"] == "tool"]
+    # Dropping the old output fits the limit but not the lower target; the recent output stays whole.
+    assert tools == [DROPPED] + ["x" * 5500] * 3
+
+
 def test_transcript_is_saved(home, tmp_path):
     session = _session(home, Script(_reply("ok")))
     session.ask("go")
