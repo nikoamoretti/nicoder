@@ -4,7 +4,8 @@ Tools: nemotron_explore, nemotron_draft_change, nemotron_apply_draft, nemotron_d
 Transport: stdio, one JSON-RPC 2.0 message per line, standard library only. Each
 tool call runs on its own thread so a client can run several; writes to stdout
 are serialized. Progress goes out as notifications/progress when the client
-sends a progressToken; notifications/cancelled stops the matching call.
+sends a progressToken; notifications/cancelled stops the matching call. The agent
+is imported on the first tool call, so a server that is only connected stays small.
 
 Run: python -m local_coder.mcp_server
 """
@@ -17,7 +18,6 @@ import traceback
 from typing import Any, TextIO
 
 from . import __version__
-from .agent import delegate
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "local-coder"
@@ -192,6 +192,12 @@ class McpServer:
             count[0] += 1
             self._write({"jsonrpc": "2.0", "method": "notifications/progress",
                          "params": {"progressToken": token, "progress": count[0], "message": text}})
+
+        try:
+            from .agent import delegate
+        except Exception as exc:  # noqa: BLE001 — the client must always get a result
+            self._cancels.pop(req_id, None)
+            return _text(f"{name} failed: {exc}\n{traceback.format_exc()[-600:]}", error=True)
 
         try:
             if name == "nemotron_explore":

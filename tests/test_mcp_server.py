@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
-from local_coder import mcp_server
+from local_coder import agent, mcp_server
 from local_coder.agent import delegate
 from local_coder.mcp_server import McpServer
 
@@ -28,6 +32,34 @@ def test_handshake_and_tool_list():
     assert names == ["nemotron_explore", "nemotron_draft_change", "nemotron_apply_draft", "nemotron_discard_draft"]
     assert server.handle(_request(4, "ping"))["result"] == {}
     assert server.handle(_request(5, "resources/list"))["error"]["code"] == -32601
+
+
+def test_agent_is_loaded_only_by_a_tool_call():
+    script = """
+import io, sys
+from local_coder.mcp_server import McpServer
+server = McpServer(out=io.StringIO())
+heavy = {"httpx", "pydantic", "local_coder.agent.delegate"}
+assert server.handle({"id": 1, "method": "initialize"})["result"]["serverInfo"]["name"] == "local-coder"
+assert len(server.handle({"id": 2, "method": "tools/list"})["result"]["tools"]) == 4
+assert not heavy & set(sys.modules), sorted(heavy & set(sys.modules))
+reply = server.handle({"id": 3, "method": "tools/call", "params": {"name": "nope"}})
+assert "Unknown tool 'nope'" in reply["result"]["content"][0]["text"]
+assert heavy <= set(sys.modules)
+"""
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).parent.parent / "src")}
+    done = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+
+
+def test_agent_that_cannot_load_is_an_error_result(monkeypatch):
+    monkeypatch.delattr(agent, "delegate")
+    monkeypatch.setitem(sys.modules, "local_coder.agent.delegate", None)
+    server = McpServer(out=io.StringIO())
+    reply = server.handle(_request(6, "tools/call", {"name": "nemotron_explore", "arguments": {"question": "q"}}))
+    assert reply["result"]["isError"] is True
+    assert reply["result"]["content"][0]["text"].startswith("nemotron_explore failed:")
+    assert server._cancels == {}
 
 
 def test_explore_result_and_errors(monkeypatch):
